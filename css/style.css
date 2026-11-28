@@ -41,25 +41,25 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0d1117;
-  --bg-soft: #161b22;
-  --ink: #e6edf3;
-  --ink-soft: #9198a1;
-  --ink-faint: #7d8590;
-  --ink-disabled: #6e7681;
+  --bg: #0e1126;
+  --bg-soft: #161a35;
+  --ink: #e6e9f7;
+  --ink-soft: #9ba1c4;
+  --ink-faint: #8389ad;
+  --ink-disabled: #7279a3;
   --link: #b5b9f0;
   --key: #b5b9f0;
-  --key-bg: #191b33;
-  --rule: #30363d;
-  --rule-strong: #484f58;
+  --key-bg: #1d2048;
+  --rule: #272c4d;
+  --rule-strong: #3b416b;
 
   --tag: #316dca;
-  --tag-muted: #545d68;
+  --tag-muted: #4f567d;
   --tag-ink: #fff;
 
   --chip5-ink: #a5d6ff;
-  --chip5-bg: #0f2439;
-  --chip5-line: #1f3f5f;
+  --chip5-bg: #122042;
+  --chip5-line: #24396a;
 
   --kw-a: #ff7b72;
   --kw-b: #d2a8ff;
@@ -399,15 +399,53 @@ hr {
 
 .pub-where strong { color: var(--ink); font-weight: 700; }
 
-.pub-links { margin-left: 8px; }
+/* paper links as pills with an icon; the first Paper/PDF link is filled */
+.pub-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 10px;
+  vertical-align: 1px;
+}
 
 .pub-links a,
 .pub-links .soon {
-  margin-left: 6px;
-  font-family: Inter, Helvetica, Arial, sans-serif;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 8px;
+  font: 500 12px/1.5 Inter, Helvetica, Arial, sans-serif;
+  color: var(--ink-soft);
   white-space: nowrap;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  transition: border-color 0.2s, color 0.2s, transform 0.2s;
 }
+
+.pub-links a:hover {
+  color: var(--key);
+  text-decoration: none;
+  border-color: var(--key);
+  transform: translateY(-1px);
+}
+
+.pub-links svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pub-links a.is-primary {
+  color: #fff;
+  background: linear-gradient(100deg, #41489b, #8a63d2);
+  border-color: transparent;
+}
+.pub-links a.is-primary:hover { color: #fff; box-shadow: 0 4px 14px rgba(98, 84, 190, 0.35); }
+:root[data-theme="dark"] .pub-links a.is-primary { background: linear-gradient(100deg, #5f66c9, #9b7be0); }
 
 .pub-links .soon { color: var(--ink-disabled); }
 
@@ -1101,8 +1139,8 @@ html.fx::-webkit-scrollbar-thumb {
   color: var(--ink);
 }
 :root.fx[data-theme="dark"] .site-footer {
-  --ridge-far: #1a1f2e;
-  --ridge-near: #232a3d;
+  --ridge-far: #151935;
+  --ridge-near: #1d2246;
   color: var(--ink-soft);
 }
 .ridge { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
@@ -1415,23 +1453,23 @@ main:has(.column-main) { view-transition-name: none; }
 }
 
 /* AA: links in the main text and News draw an aurora underline on hover */
-.fx .prose a:not(h2 a):not(.strip a),
+.fx .prose a:not(h2 a):not(.strip a):not(.pub-links a),
 .fx .news-item a {
   background: linear-gradient(90deg, #41489b, #8a63d2, #3fb8af) 0 100% / 0 1.5px no-repeat;
   transition: background-size 0.5s cubic-bezier(0.6, 0, 0.2, 1), color 0.3s;
 }
-.fx .prose a:not(h2 a):not(.strip a):hover,
+.fx .prose a:not(h2 a):not(.strip a):not(.pub-links a):hover,
 .fx .news-item a:hover {
   text-decoration: none;
   background-size: 100% 1.5px;
 }
-.fx .prose a:not(h2 a):not(.strip a):not(.is-copied):hover,
+.fx .prose a:not(h2 a):not(.strip a):not(.pub-links a):hover,
 .fx .news-item a:hover { color: #6a4fc0; }
-:root[data-theme="dark"].fx .prose a:not(h2 a):not(.strip a),
+:root[data-theme="dark"].fx .prose a:not(h2 a):not(.strip a):not(.pub-links a),
 :root[data-theme="dark"].fx .news-item a {
   background-image: linear-gradient(90deg, #8f96f0, #c3a2f5, #56d4c0);
 }
-:root[data-theme="dark"].fx .prose a:not(h2 a):not(.strip a):not(.is-copied):hover,
+:root[data-theme="dark"].fx .prose a:not(h2 a):not(.strip a):not(.pub-links a):hover,
 :root[data-theme="dark"].fx .news-item a:hover { color: #d2b8ff; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1440,7 +1478,7 @@ main:has(.column-main) { view-transition-name: none; }
 }
 
 /* AB: BibTeX copy toast and preview (js/fx.js) */
-.pub-links a.is-copied { color: var(--kw-f); }
+.pub-links a.is-copied { color: var(--kw-f); border-color: var(--kw-f); }
 .bib-toast,
 .bib-peek {
   position: absolute;
@@ -1503,3 +1541,17 @@ main:has(.column-main) { view-transition-name: none; }
   .bib-toast,
   .bib-peek { transform: none; }
 }
+
+/* 2B: the moon's phase under the Amsterdam time (js/fx.js) */
+.contact-list .lt-moon {
+  gap: 7px;
+  margin: 2px 0 0 25px;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+.contact-list .lt-moon span { display: inline; font-size: inherit; color: inherit; }
+.contact-list svg.moon { flex: 0 0 13px; width: 13px; height: 13px; }
+.moon-dark { fill: var(--rule-strong); }
+.moon-lit { fill: #e3c46f; }
+:root[data-theme="dark"] .moon-dark { fill: #2a2f52; }
+:root[data-theme="dark"] .moon-lit { fill: #f6e7bd; filter: drop-shadow(0 0 3px rgba(246, 231, 189, 0.55)); }

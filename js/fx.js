@@ -371,7 +371,8 @@
     var toastTimer, peekTimer;
 
     bibLinks.forEach(function (link) {
-      link.dataset.label = link.textContent;
+      var label = link.querySelector('span') || link;
+      link.dataset.label = label.textContent;
       link.title = 'Copy BibTeX';
       link.addEventListener('pointerenter', function (e) {
         if (e.pointerType !== 'mouse') return;
@@ -399,7 +400,7 @@
           : text.then(function (t) { return navigator.clipboard.writeText(t); });
         write.then(function () {
           peek.classList.remove('is-on');
-          link.textContent = '[Copied]';
+          label.textContent = 'Copied';
           link.classList.add('is-copied');
           toast.classList.add('is-on');
           place(toast, link, true);
@@ -408,7 +409,7 @@
             toast.classList.remove('is-on');
             bibLinks.forEach(function (l) {
               l.classList.remove('is-copied');
-              l.textContent = l.dataset.label;
+              (l.querySelector('span') || l).textContent = l.dataset.label;
             });
           }, 2000);
         }, function () { window.location.href = href; });
@@ -439,7 +440,9 @@
   /* ---- X: live time in Amsterdam ----
      Sunrise and sunset come from the NOAA sunrise equation for Amsterdam
      (52.37 N, 4.90 E): daytime between them, evening from sunset until 22:00,
-     night otherwise. */
+     night otherwise. A second line gives the moon's phase from the Moon-Sun
+     elongation (low-precision lunar longitude, Meeus ch. 47), with an icon
+     whose lit part follows the phase. */
 
   var contactList = document.querySelector('.contact-list');
   if (contactList && window.Intl) {
@@ -457,12 +460,42 @@
       var H = Math.acos(Math.max(-1, Math.min(1, cosH))) / rad;
       return { rise: J2000 + (Jtransit - H / 360) * 864e5, set: J2000 + (Jtransit + H / 360) * 864e5 };
     };
+    var moonPhase = function (date) {
+      var rad = Math.PI / 180;
+      var d = (date.getTime() - Date.UTC(2000, 0, 1, 12)) / 864e5;
+      var Lp = 218.316 + 13.176396 * d;
+      var Mp = 134.963 + 13.064993 * d;
+      var M = 357.529 + 0.98560028 * d;
+      var D = 297.850 + 12.190749 * d;
+      var F = 93.272 + 13.229350 * d;
+      var moonLon = Lp + 6.289 * Math.sin(Mp * rad) + 1.274 * Math.sin((2 * D - Mp) * rad) + 0.658 * Math.sin(2 * D * rad)
+        + 0.214 * Math.sin(2 * Mp * rad) - 0.186 * Math.sin(M * rad) - 0.114 * Math.sin(2 * F * rad);
+      var sunLon = 280.459 + 0.98564736 * d + 1.915 * Math.sin(M * rad) + 0.020 * Math.sin(2 * M * rad);
+      var E = ((moonLon - sunLon) % 360 + 360) % 360;
+      var names = ['new moon', 'waxing crescent', 'first quarter', 'waxing gibbous', 'full moon', 'waning gibbous', 'last quarter', 'waning crescent'];
+      return { E: E, lit: (1 - Math.cos(E * rad)) / 2, name: names[Math.floor(((E + 22.5) % 360) / 45)] };
+    };
+    /* lit part: the outer half-circle on the sunlit side, closed by the
+       terminator, an ellipse of half-width |cos E| */
+    var moonPath = function (E) {
+      var c = Math.cos(E * Math.PI / 180);
+      var waxing = E < 180;
+      var outer = waxing ? 1 : 0;
+      var inner = waxing === (c < 0) ? 1 : 0;
+      return 'M7 1A6 6 0 0 ' + outer + ' 7 13A' + (Math.abs(c) * 6).toFixed(2) + ' 6 0 0 ' + inner + ' 7 1Z';
+    };
     var clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
     var timeRow = document.createElement('li');
     timeRow.innerHTML = '<span><i class="lt-dot" aria-hidden="true"></i><span class="lt-text"></span></span>';
     contactList.appendChild(timeRow);
     var timeText = timeRow.querySelector('.lt-text');
+    var moonRow = document.createElement('span');
+    moonRow.className = 'lt-moon';
+    moonRow.innerHTML = '<svg class="moon" viewBox="0 0 14 14" aria-hidden="true"><circle class="moon-dark" cx="7" cy="7" r="6"/><path class="moon-lit"/></svg><span></span>';
+    timeRow.appendChild(moonRow);
+    var moonLit = moonRow.querySelector('.moon-lit');
+    var moonText = moonRow.querySelector('span');
 
     var tick = function () {
       var now = new Date();
@@ -474,6 +507,9 @@
       else phase = ['night', '#8fb4ff'];
       timeRow.style.setProperty('--lt-color', phase[1]);
       timeText.textContent = hm + ' in Amsterdam, ' + phase[0];
+      var moon = moonPhase(now);
+      moonLit.setAttribute('d', moonPath(moon.E));
+      moonText.textContent = moon.name + ', ' + Math.round(moon.lit * 100) + '% lit';
     };
     tick();
     setInterval(tick, 30000);
