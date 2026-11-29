@@ -8,6 +8,28 @@
   var header = document.querySelector('.site-header');
   root.classList.add('fx');
 
+  /* "Not all those who wander are lost" in Anglo-Saxon runes, word
+     separator U+16EB; the moon-letters in the footer (7) */
+  var RUNES = '\u16BE\u16A9\u16CF\u16EB\u16AA\u16DA\u16DA\u16EB\u16A6\u16A9\u16CB\u16D6\u16EB\u16B9\u16BB\u16A9\u16EB\u16B9\u16AA\u16BE\u16DE\u16D6\u16B1\u16EB\u16AA\u16B1\u16D6\u16EB\u16DA\u16A9\u16CB\u16CF';
+
+  /* Sunrise and sunset (ms since epoch) from the NOAA sunrise equation.
+     cosH > 1 means the sun stays below the horizon all day (polar night),
+     cosH < -1 that it never sets (midnight sun). */
+  var sunTimes = function (date, lat, lon) {
+    var rad = Math.PI / 180;
+    var J2000 = Date.UTC(2000, 0, 1, 12);
+    var n = Math.round((date.getTime() - J2000) / 864e5 - lon / 360);
+    var Jstar = n - lon / 360;
+    var M = (357.5291 + 0.98560028 * Jstar) % 360;
+    var C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+    var L = (M + C + 180 + 102.9372) % 360;
+    var Jtransit = Jstar + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad);
+    var dec = Math.asin(Math.sin(L * rad) * Math.sin(23.4397 * rad));
+    var cosH = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+    var H = Math.acos(Math.max(-1, Math.min(1, cosH))) / rad;
+    return { rise: J2000 + (Jtransit - H / 360) * 864e5, set: J2000 + (Jtransit + H / 360) * 864e5, cosH: cosH };
+  };
+
   /* ---- A: aurora behind the header ---- */
 
   if (header) {
@@ -307,10 +329,78 @@
       '<div class="ridge-sky"><i></i><i></i><i></i></div>' +
       '<svg viewBox="0 0 1200 120" preserveAspectRatio="none">' +
       '<path class="ridge-far" d="M0 120V82L70 60L130 74L210 34L280 66L350 48L430 72L520 26L580 50L640 40L720 68L800 30L860 54L930 44L1010 70L1090 40L1150 60L1200 50V120Z"/>' +
+      '</svg>' +
+      '<div class="ogham-stone" tabindex="0" role="img" aria-label="BEREN in Ogham">' +
+      '<svg viewBox="0 0 46 84" preserveAspectRatio="none" aria-hidden="true"><path class="stone" d="M6 84L9 40L7 22L15 6L27 1L37 9L40 26L38 50L41 84Z"/><path class="stem" d="M30 80L31 8"/></svg>' +
+      '<span class="ogham" aria-hidden="true">\u169B\u1681\u1693\u168F\u1693\u1685\u169C</span>' +
+      '</div>' +
+      '<svg viewBox="0 0 1200 120" preserveAspectRatio="none">' +
       '<path class="ridge-near" d="M0 120V98L90 84L170 100L260 76L330 94L420 82L500 102L590 74L660 92L760 80L840 100L930 78L1010 94L1110 82L1200 96V120Z"/>' +
       '</svg>' +
       '<div class="ridge-band"></div>';
     footer.insertBefore(ridge, footer.firstChild);
+    ridge.removeAttribute('aria-hidden');
+    ridge.querySelectorAll(':scope > svg, .ridge-sky, .ridge-band').forEach(function (el) { el.setAttribute('aria-hidden', 'true'); });
+
+    /* 9: the Ogham stone shows its reading on hover or keyboard focus, and
+       on a tap for touch screens. The note lives on the footer itself so the
+       near ridge, which covers the foot of the stone, does not cover it. */
+    var stone = ridge.querySelector('.ogham-stone');
+    var stoneTip = document.createElement('span');
+    stoneTip.className = 'ogham-tip';
+    stoneTip.setAttribute('aria-hidden', 'true');
+    stoneTip.innerHTML = '<b>\u169B\u1681\u1693\u168F\u1693\u1685\u169C</b>BEREN, cut in Ogham, the early Irish alphabet, read upward along the edge of the stone.';
+    footer.appendChild(stoneTip);
+    var showTip = function (on) { footer.classList.toggle('ogham-on', on); };
+    stone.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') showTip(true); });
+    stone.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') showTip(false); });
+    stone.addEventListener('focus', function () { if (stone.matches(':focus-visible')) showTip(true); });
+    stone.addEventListener('blur', function () { showTip(false); });
+    stone.addEventListener('click', function () { showTip(!footer.classList.contains('ogham-on')); });
+
+    /* Ogham and runic glyphs come from Noto, subset to the characters used */
+    var glyphFont = document.createElement('link');
+    glyphFont.rel = 'stylesheet';
+    glyphFont.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Ogham&family=Noto+Sans+Runic&display=swap&text=' +
+      encodeURIComponent('\u169B\u1681\u1693\u168F\u1685\u169C' + RUNES);
+    document.head.appendChild(glyphFont);
+  }
+
+  /* ---- 7: moon-letters. A line of runes above the footer ridge that can
+     be read only at night in Amsterdam, and only where the cursor shines
+     its light; a click (or a tap) reads the whole line. By day a note says
+     to come back after dark. ---- */
+  if (footer) {
+    var moonLetters = document.createElement('div');
+    moonLetters.className = 'moon-letters';
+    moonLetters.innerHTML =
+      '<span class="ml-runes" aria-hidden="true">' + RUNES.split('\u16EB').join('\u16EB<wbr>') + '</span>' +
+      '<span class="ml-gloss">\u201CNot all those who wander are lost\u201D, in Anglo-Saxon runes</span>' +
+      '<span class="ml-day">Moon-letters are hidden here. Come back after dark in Amsterdam.</span>';
+    footer.appendChild(moonLetters);
+    var mlRunes = moonLetters.querySelector('.ml-runes');
+
+    var nightCheck = function () {
+      var now = Date.now();
+      var sun = sunTimes(new Date(), 52.37, 4.90);
+      footer.classList.toggle('is-night', now < sun.rise || now >= sun.set);
+    };
+    nightCheck();
+    setInterval(nightCheck, 60000);
+
+    footer.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      var r = mlRunes.getBoundingClientRect();
+      mlRunes.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      mlRunes.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+    footer.addEventListener('pointerleave', function () {
+      mlRunes.style.removeProperty('--mx');
+      mlRunes.style.removeProperty('--my');
+    });
+    mlRunes.addEventListener('click', function () {
+      if (footer.classList.contains('is-night')) moonLetters.classList.toggle('is-read');
+    });
   }
 
   /* ---- R: sheen on CORE A* / CCF A venue pills, staggered ---- */
@@ -417,6 +507,81 @@
     });
   }
 
+  /* ---- 8: Arctic sky over Longyearbyen (78.2 N, 15.6 E), under Contact.
+     Polar night or midnight sun from the sunrise equation, and the latest
+     planetary Kp index from NOAA SWPC, which also sets how strong the
+     header aurora glows. ---- */
+  var contactWidget = document.querySelector('.contact-list');
+  if (contactWidget) {
+    var LYR = [78.22, 15.65];
+    var dayMs = 864e5;
+    var sunState = function (date) {
+      var c = sunTimes(date, LYR[0], LYR[1]).cosH;
+      return c > 1 ? 'night' : c < -1 ? 'sun' : 'day';
+    };
+    var daysUntilChange = function (now, state) {
+      for (var d = 1; d < 200; d++) {
+        if (sunState(new Date(now.getTime() + d * dayMs)) !== state) return d;
+      }
+      return null;
+    };
+    var hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Arctic/Longyearbyen', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+    var sky = document.createElement('div');
+    sky.className = 'arctic-sky';
+    sky.innerHTML = '<h4>Arctic sky \u00B7 Longyearbyen 78.2\u00B0N</h4><p class="as-sun"></p>' +
+      '<div class="as-kp" hidden><span class="kp-bar" aria-hidden="true"></span><p class="as-kp-text"></p><p class="as-note"></p></div>';
+    contactWidget.parentNode.appendChild(sky);
+
+    var now = new Date();
+    var state = sunState(now);
+    var n = daysUntilChange(now, state);
+    var sunText = sky.querySelector('.as-sun');
+    if (state === 'night') sunText.textContent = 'Polar night; the sun returns in ' + n + ' days.';
+    else if (state === 'sun') sunText.textContent = 'Midnight sun; the sun sets again in ' + n + ' days.';
+    else {
+      var st = sunTimes(now, LYR[0], LYR[1]);
+      sunText.textContent = 'Sun up from ' + hm.format(new Date(st.rise)) + ' to ' + hm.format(new Date(st.set)) + ' local time.';
+    }
+
+    var showKp = function (kp, tag) {
+      root.style.setProperty('--kp', kp.toFixed(2));
+      var bar = '';
+      for (var i = 1; i <= 9; i++) bar += '<i class="' + (i <= Math.round(kp) ? (kp >= 5 && i >= 5 ? 'on storm' : 'on') : '') + '"></i>';
+      sky.querySelector('.kp-bar').innerHTML = bar;
+      var level = kp >= 5 ? 'geomagnetic storm (G' + Math.min(5, Math.floor(kp) - 4) + ')' : kp >= 4 ? 'active' : kp >= 3 ? 'unsettled' : 'quiet';
+      var svalbard = state === 'night' ? 'In the polar night, aurora can show over Svalbard even around noon.'
+        : state === 'sun' ? 'Too bright for aurora over Svalbard until the sun sets again.'
+        : 'Aurora is possible over Svalbard after dark.';
+      sky.querySelector('.as-kp-text').innerHTML = '<b>Kp ' + kp.toFixed(1) + '</b>, ' + level + '. ' + svalbard;
+      sky.querySelector('.as-note').textContent = (kp >= 7 ? 'Strong enough that it may be seen from Amsterdam.' : 'Amsterdam usually needs Kp 7 or more.') +
+        ' NOAA SWPC, ' + tag.slice(5, 16).replace('T', ' ') + ' UTC';
+      sky.querySelector('.as-kp').hidden = false;
+    };
+
+    /* One request per tab every 30 minutes: the reading is kept in
+       sessionStorage. Some private modes refuse storage; the reading is then
+       fetched on every page. */
+    var cached = null;
+    try { cached = JSON.parse(sessionStorage.getItem('kp') || 'null'); } catch (e) { console.warn('Arctic sky: no cached Kp.', e); }
+    if (cached && Date.now() - cached.at < 30 * 60000) showKp(cached.kp, cached.tag);
+    else {
+      fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json')
+        .then(function (r) {
+          if (!r.ok) throw new Error('NOAA SWPC ' + r.status);
+          return r.json();
+        })
+        .then(function (rows) {
+          var last = rows[rows.length - 1];
+          var kp = Number(last.Kp);
+          if (!isFinite(kp)) throw new Error('NOAA SWPC: no Kp in ' + JSON.stringify(last));
+          showKp(kp, last.time_tag);
+          try { sessionStorage.setItem('kp', JSON.stringify({ kp: kp, tag: last.time_tag, at: Date.now() })); } catch (e) { console.warn('Arctic sky: could not cache Kp.', e); }
+        })
+        .catch(function (err) { console.warn('Arctic sky: Kp index unavailable.', err); });
+    }
+  }
+
   /* ---- U: easter egg, type "beren" ---- */
 
   var egg = document.createElement('div');
@@ -446,20 +611,6 @@
 
   var contactList = document.querySelector('.contact-list');
   if (contactList && window.Intl) {
-    var sunTimes = function (date, lat, lon) {
-      var rad = Math.PI / 180;
-      var J2000 = Date.UTC(2000, 0, 1, 12);
-      var n = Math.round((date.getTime() - J2000) / 864e5 - lon / 360);
-      var Jstar = n - lon / 360;
-      var M = (357.5291 + 0.98560028 * Jstar) % 360;
-      var C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
-      var L = (M + C + 180 + 102.9372) % 360;
-      var Jtransit = Jstar + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad);
-      var dec = Math.asin(Math.sin(L * rad) * Math.sin(23.4397 * rad));
-      var cosH = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
-      var H = Math.acos(Math.max(-1, Math.min(1, cosH))) / rad;
-      return { rise: J2000 + (Jtransit - H / 360) * 864e5, set: J2000 + (Jtransit + H / 360) * 864e5 };
-    };
     var moonPhase = function (date) {
       var rad = Math.PI / 180;
       var d = (date.getTime() - Date.UTC(2000, 0, 1, 12)) / 864e5;

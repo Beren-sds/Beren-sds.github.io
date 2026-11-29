@@ -811,8 +811,10 @@ hr {
   inset: -40% -10%;
   z-index: -2;
   pointer-events: none;
-  filter: blur(34px) saturate(1.4);
-  opacity: 0.75;
+  /* brightness follows the live Kp index set in --kp by the Arctic sky
+     card (8); at the default 4.75 the factors are 1 */
+  filter: blur(34px) saturate(calc(1.4 * (0.7 + 0.063 * var(--kp, 4.75)))) brightness(calc(0.86 + 0.03 * var(--kp, 4.75)));
+  opacity: min(1, calc(0.75 * (0.62 + 0.08 * var(--kp, 4.75))));
 }
 .aurora i {
   position: absolute;
@@ -832,7 +834,7 @@ hr {
   50%  { transform: translate(10%, -12%) scaleY(1.1) rotate(6deg); }
   100% { transform: translate(-4%, 8%) scaleY(0.9) rotate(-2deg); }
 }
-:root[data-theme="dark"] .aurora { opacity: 0.55; }
+:root[data-theme="dark"] .aurora { opacity: min(1, calc(0.55 * (0.62 + 0.08 * var(--kp, 4.75)))); }
 :root[data-theme="dark"] .aurora i { mix-blend-mode: screen; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1555,3 +1557,204 @@ main:has(.column-main) { view-transition-name: none; }
 .moon-lit { fill: #e3c46f; }
 :root[data-theme="dark"] .moon-dark { fill: #2a2f52; }
 :root[data-theme="dark"] .moon-lit { fill: #f6e7bd; filter: drop-shadow(0 0 3px rgba(246, 231, 189, 0.55)); }
+
+/* 9: a standing stone on the footer ridge with BEREN cut in Ogham; it sits
+   between the far and near ridges (js/fx.js) */
+.ogham-stone {
+  position: absolute;
+  top: 34px;
+  right: 26%;
+  width: 40px;
+  height: 82px;
+  pointer-events: auto;
+  cursor: help;
+  outline: none;
+}
+.ogham-stone svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ogham-stone .stone { fill: var(--ridge-far); stroke: color-mix(in srgb, var(--key) 45%, transparent); stroke-width: 1; }
+.ogham-stone .stem { stroke: color-mix(in srgb, var(--key) 55%, transparent); stroke-width: 1; }
+.ogham {
+  position: absolute;
+  left: 27px;
+  bottom: 12px;
+  font: 17px/1 "Noto Sans Ogham", sans-serif;
+  white-space: nowrap;
+  color: var(--key);
+  transform: rotate(-90deg);
+  transform-origin: left bottom;
+}
+:root[data-theme="dark"] .ogham { color: #cfe9ff; text-shadow: 0 0 6px rgba(140, 200, 255, 0.9); }
+.ogham-tip {
+  position: absolute;
+  top: 36px;
+  right: calc(26% + 52px);
+  z-index: 2;
+  width: 250px;
+  padding: 8px 12px;
+  font: 13px/1.5 "Source Serif 4", Georgia, serif;
+  color: var(--ink-soft);
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(6px);
+  transition: opacity 0.2s, transform 0.2s, visibility 0s 0.2s;
+}
+.ogham-tip b { display: block; font: 20px/1.3 "Noto Sans Ogham", sans-serif; color: var(--key); }
+.ogham-on .ogham-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+@media (max-width: 768px) {
+  .ogham-stone { right: 14%; }
+  .ogham-tip { right: calc(14% + 52px); width: min(250px, calc(86% - 64px)); }
+}
+
+/* 7: moon-letters above the footer ridge, readable at night under the
+   cursor's light (js/fx.js) */
+.moon-letters {
+  position: absolute;
+  top: 36px;
+  left: 50%;
+  z-index: 1;
+  width: min(560px, 78%);
+  text-align: center;
+  transform: translateX(-54%);
+}
+.ml-runes,
+.ml-gloss { display: none; }
+.is-night .ml-runes {
+  display: inline-block;
+  --mx: -400px;
+  --my: -400px;
+  font: 20px/1.3 "Noto Sans Runic", sans-serif;
+  letter-spacing: 0.22em;
+  color: var(--key);
+  cursor: pointer;
+  text-wrap: balance;
+  -webkit-mask-image: radial-gradient(130px 64px at var(--mx) var(--my), #000 25%, transparent 100%), linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1));
+  mask-image: radial-gradient(130px 64px at var(--mx) var(--my), #000 25%, transparent 100%), linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1));
+}
+@media (hover: none) {
+  .is-night .ml-runes {
+    -webkit-mask-image: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3));
+    mask-image: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3));
+  }
+}
+:root[data-theme="dark"] .is-night .ml-runes {
+  color: #dfe6ff;
+  text-shadow: 0 0 6px rgba(200, 215, 255, 0.9), 0 0 18px rgba(160, 180, 255, 0.6);
+}
+.is-night .is-read .ml-runes { -webkit-mask-image: none; mask-image: none; }
+.is-night .is-read .ml-gloss {
+  display: block;
+  margin-top: 6px;
+  font: italic 13px "Source Serif 4", Georgia, serif;
+  color: var(--ink-soft);
+}
+.ml-day {
+  display: block;
+  font: italic 13px "Source Serif 4", Georgia, serif;
+  color: var(--ink-faint);
+}
+.is-night .ml-day { display: none; }
+@media (max-width: 768px) {
+  .moon-letters { top: 26px; width: 70%; transform: translateX(-62%); }
+  .is-night .ml-runes { font-size: 16px; letter-spacing: 0.14em; }
+  .ml-day { font-size: 12px; }
+}
+
+/* 8: Arctic sky over Longyearbyen under Contact (js/fx.js) */
+.arctic-sky {
+  margin-top: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--bg-soft) 70%, transparent);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.arctic-sky h4 {
+  margin: 0 0 4px;
+  font: 700 11px/1.4 Inter, Helvetica, Arial, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.arctic-sky p { margin: 0; }
+.arctic-sky b { color: var(--ink); }
+.kp-bar { display: flex; gap: 2px; margin: 7px 0 4px; }
+.kp-bar i { flex: 1; height: 6px; background: var(--rule); border-radius: 2px; }
+.kp-bar i.on { background: linear-gradient(90deg, #7fe0b8, #8fb4ff); }
+.kp-bar i.storm { background: linear-gradient(90deg, #c3a2f5, #f08fc0); }
+.arctic-sky .as-note { margin-top: 3px; font-size: 11.5px; color: var(--ink-faint); }
+
+/* 10: There and Back Again, a footpath down the left margin of the
+   homepage (js/fx-home.js) */
+.trail { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.trail path { fill: none; stroke-linecap: round; }
+.trail-todo { stroke: var(--rule-strong); stroke-width: 1.4; stroke-dasharray: 2 6; }
+.trail-done { stroke-width: 2; }
+.trail-stops circle { fill: var(--bg); stroke: var(--rule-strong); stroke-width: 1.2; }
+.trail-stops circle.is-passed { fill: #8fb4ff; stroke: #8fb4ff; }
+.trail text { font: italic 13px "Source Serif 4", Georgia, serif; fill: var(--ink-faint); }
+.trail-lamp { fill: #ffe7a8; }
+.trail-glow { fill: #ffd98a; opacity: 0.45; filter: blur(4px); }
+
+/* 11: one quote at a time, inked line by line (js/fx-home.js) */
+.quote.is-carousel {
+  position: relative;
+  padding: 22px 26px 40px;
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: linear-gradient(135deg, color-mix(in srgb, #7fe0b8 7%, transparent), color-mix(in srgb, #c3a2f5 9%, transparent));
+}
+.is-carousel .quote-item { display: none; }
+.is-carousel .quote-item.is-current { display: block; }
+.is-carousel .quote-item p { margin: 0 0 12px; }
+.is-carousel .quote-item p:last-of-type { margin-bottom: 0; }
+.is-carousel .ink-line { display: block; color: var(--ink); }
+.is-carousel .ink-line.is-inked {
+  -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent 55%);
+  mask-image: linear-gradient(90deg, #000 45%, transparent 55%);
+  -webkit-mask-size: 220% 100%;
+  mask-size: 220% 100%;
+  animation: ink-write 1s cubic-bezier(0.4, 0.1, 0.4, 1) both;
+}
+@keyframes ink-write {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  to { -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+.is-carousel cite {
+  margin-top: 14px;
+  font: 600 11px/1.4 Inter, Helvetica, Arial, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  animation: ink-cite 0.6s both;
+}
+.is-carousel cite i { font-style: normal; }
+@keyframes ink-cite { from { opacity: 0; } }
+.quote-dots { position: absolute; right: 20px; bottom: 16px; display: flex; gap: 6px; }
+.quote-dots button {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  background: var(--rule-strong);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: width 0.25s, background-color 0.25s;
+}
+.quote-dots button[aria-current="true"] { width: 18px; background: var(--key); }
+
+@media (prefers-reduced-motion: reduce) {
+  .is-carousel .ink-line.is-inked,
+  .is-carousel cite { animation: none; -webkit-mask-image: none; mask-image: none; }
+}
