@@ -28,7 +28,7 @@
 
     var applyTheme = function (next) {
       root.setAttribute('data-theme', next);
-      try { localStorage.setItem('theme-choice', next); } catch (e) {}
+      try { localStorage.setItem('theme-choice', next); } catch (e) { console.warn('Theme: the choice could not be saved.', e); }
       labelToggle();
     };
 

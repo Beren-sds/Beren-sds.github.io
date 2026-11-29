@@ -232,6 +232,26 @@ hr {
   .icon-theme .tt-rays { transition: none; }
 }
 
+/* 14: with js/fx.js the toggle becomes a small sky; --p is how far the sun
+   has set (0 up, 1 below the horizon) and the moon rises as it sets */
+.theme-toggle.is-sky { --p: 0; width: 46px; touch-action: none; cursor: grab; }
+:root[data-theme="dark"] .theme-toggle.is-sky { --p: 1; }
+.theme-toggle.is-sky.is-dragging { cursor: grabbing; }
+.theme-toggle.is-sky svg { width: 40px; height: 26px; overflow: hidden; }
+.tt-sky .tt-sun,
+.tt-sky .tt-moon,
+.tt-sky .tt-stars { transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.6s; }
+.tt-sky .tt-sun { fill: #f5b94a; stroke: #f5b94a; stroke-width: 1.3; stroke-linecap: round; transform: translateY(calc(var(--p) * 21px)); }
+.tt-sky .tt-moon { transform: translateY(calc((1 - var(--p)) * 21px)); }
+.tt-sky .tt-stars { fill: #eef1ff; opacity: calc(var(--p) * 0.9); }
+.tt-sky .tt-horizon { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; opacity: 0.7; }
+.theme-toggle.is-dragging .tt-sun,
+.theme-toggle.is-dragging .tt-moon,
+.theme-toggle.is-dragging .tt-stars { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tt-sky .tt-sun, .tt-sky .tt-moon, .tt-sky .tt-stars { transition: none; }
+}
+
 /* --- two-column layout -------------------------------------------- */
 
 .columns {
@@ -879,8 +899,10 @@ hr {
   .fx .pub-list > li { opacity: 1; transform: none; transition: none; }
 }
 
-/* D: attention network in the header; the cursor acts as the query */
-.attn {
+/* D: attention network in the header; the cursor acts as the query.
+   12: in the dark theme the sky over Amsterdam takes its place. */
+.attn,
+.night-sky {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -1668,6 +1690,88 @@ main:has(.column-main) { view-transition-name: none; }
   .ml-day { font-size: 12px; }
 }
 
+/* 13: a door in the far ridge that opens on "mellon" (js/fx.js). The leaves
+   share the ridge colour and stay hidden until the outline is drawn. */
+.ridge-door {
+  position: absolute;
+  top: 46px;
+  left: calc(17.5% - 20px);
+  width: 40px;
+  height: 60px;
+}
+.ridge-door svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ridge-door .door-glow { fill: #ffe7b0; opacity: 0; transition: opacity 0.6s; }
+.ridge-door .door-leaf {
+  fill: var(--ridge-far);
+  opacity: 0;
+  transform-box: fill-box;
+  transition: transform 0.9s cubic-bezier(0.3, 0, 0.2, 1), opacity 0.3s;
+}
+.ridge-door .door-leaf-l { transform-origin: left center; }
+.ridge-door .door-leaf-r { transform-origin: right center; }
+.ridge-door .door-line {
+  fill: none;
+  stroke: #6f86d9;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 3px #a9c4ff);
+  transition: stroke-dashoffset 1.4s ease-in-out;
+}
+.ridge-door .door-star { transition-delay: 0.9s; transition-duration: 0.6s; }
+:root[data-theme="dark"] .ridge-door .door-line { stroke: #dbe6ff; }
+.ridge-door.is-drawn .door-line { stroke-dashoffset: 0; }
+.ridge-door.is-drawn .door-leaf { opacity: 1; }
+.ridge-door.is-open .door-leaf { transform: scaleX(0.12); }
+.ridge-door.is-open .door-glow { opacity: 0.9; filter: drop-shadow(0 0 8px #ffd98a); }
+@media (max-width: 760px) {
+  .ridge-door { display: none; }
+}
+
+.door-card {
+  position: absolute;
+  z-index: 60;
+  width: min(360px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 18px 22px 14px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(255, 217, 138, 0.25), 0 12px 40px rgba(14, 17, 38, 0.25), 0 0 36px rgba(255, 217, 138, 0.22);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.4s, transform 0.4s;
+}
+.door-card.is-on { opacity: 1; transform: none; }
+.door-card:focus { outline: none; }
+.door-card p { margin: 0; font: italic 400 17px/1.55 "Source Serif 4", Georgia, serif; }
+.door-card cite {
+  display: block;
+  margin-top: 10px;
+  font: normal 600 11px Inter, Helvetica, Arial, sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.door-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  padding: 2px 6px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink-faint);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.door-close:hover { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .ridge-door .door-line, .ridge-door .door-leaf, .ridge-door .door-glow, .door-card { transition: none; }
+}
+
 /* 8: Arctic sky over Longyearbyen under Contact (js/fx.js) */
 .arctic-sky {
   margin-top: 12px;
@@ -1693,6 +1797,30 @@ main:has(.column-main) { view-transition-name: none; }
 .kp-bar i.on { background: linear-gradient(90deg, #7fe0b8, #8fb4ff); }
 .kp-bar i.storm { background: linear-gradient(90deg, #c3a2f5, #f08fc0); }
 .arctic-sky .as-note { margin-top: 3px; font-size: 11.5px; color: var(--ink-faint); }
+.arctic-sky .as-wx span { margin-left: 4px; font-size: 11.5px; color: var(--ink-faint); }
+
+/* 15: when it is snowing in Longyearbyen it snows inside the card */
+.arctic-sky { position: relative; overflow: hidden; isolation: isolate; --flake: rgba(120, 136, 180, 0.55); }
+:root[data-theme="dark"] .arctic-sky { --flake: rgba(235, 240, 255, 0.7); }
+.arctic-sky.is-snowing::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12px 18px, var(--flake) 99%, transparent),
+    radial-gradient(1.2px 1.2px at 47px 61px, var(--flake) 99%, transparent),
+    radial-gradient(2px 2px at 83px 33px, var(--flake) 99%, transparent),
+    radial-gradient(1.4px 1.4px at 28px 92px, var(--flake) 99%, transparent),
+    radial-gradient(1px 1px at 101px 84px, var(--flake) 99%, transparent);
+  background-size: 120px 110px;
+  animation: card-snow 9s linear infinite;
+}
+@keyframes card-snow { to { background-position: 18px 110px; } }
+@media (prefers-reduced-motion: reduce) {
+  .arctic-sky.is-snowing::before { animation: none; }
+}
 
 /* 10: There and Back Again, a footpath down the left margin of the
    homepage (js/fx-home.js) */
