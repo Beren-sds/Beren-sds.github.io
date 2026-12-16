@@ -678,7 +678,7 @@ hr {
 .post figcaption { margin-top: 6px; font-size: 14px; color: var(--ink-soft); text-align: center; }
 .post math[display="block"] { display: block; margin: 14px 0; overflow-x: auto; overflow-y: hidden; }
 .post blockquote { margin: 0 0 14px; padding-left: 14px; color: var(--ink-soft); border-left: 3px solid var(--rule-strong); }
-/* contents: collapsed by default; section headings land below the top edge */
+/* contents list; section headings land below the top edge */
 .post-toc {
   margin: 0 0 24px;
   padding: 10px 14px;
@@ -695,6 +695,9 @@ hr {
 .prose .post-toc ol { margin: 0; padding-left: 22px; font-size: 14.5px; line-height: 1.5; }
 .prose .post-toc li { margin-bottom: 5px; }
 .post h3[id] { scroll-margin-top: 16px; }
+/* posts group sections into parts: h3 names a part, h4 a section within it */
+.post h3 { margin: 36px 0 10px; font-size: 19px; }
+.prose.post h4 { margin: 22px 0 8px; font-size: 16.5px; font-weight: 700; line-height: 1.35; }
 
 /* marker highlights: yellow by default, purple for the second side of a contrast */
 .post mark {
