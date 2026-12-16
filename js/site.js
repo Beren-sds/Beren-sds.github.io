@@ -135,3 +135,22 @@
     else if (e.key === 'ArrowRight') show(index + 1);
   });
 })();
+
+/* Thoughts: filter the list by kind. The bar stays hidden until there is
+   something to filter, and the empty note shows only when nothing matches. */
+(function () {
+  var bar = document.querySelector('.notes-filter');
+  var items = document.querySelectorAll('.notes-item');
+  var empty = document.querySelector('.notes-empty');
+  if (!bar) return;
+  if (empty) empty.hidden = items.length > 0;
+  if (!items.length) return;
+  bar.hidden = false;
+  bar.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-filter]');
+    if (!btn) return;
+    var kind = btn.getAttribute('data-filter');
+    bar.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+    items.forEach(function (li) { li.hidden = kind !== 'all' && li.getAttribute('data-kind') !== kind; });
+  });
+})();

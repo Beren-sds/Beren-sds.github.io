@@ -626,6 +626,72 @@ hr {
   border-radius: 2px;
 }
 
+/* --- thoughts: list, kind filter and post pages --------------------- */
+
+.notes-intro { color: var(--ink-soft); }
+
+.notes-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.notes-filter[hidden] { display: none; }
+.notes-filter button {
+  padding: 3px 10px;
+  font: 600 12.5px/1.6 Inter, Helvetica, Arial, sans-serif;
+  color: var(--ink-soft);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+}
+.notes-filter button:hover { color: var(--key); border-color: var(--key); }
+.notes-filter button[aria-pressed="true"] { color: var(--key); background: var(--key-bg); border-color: var(--key); }
+
+.prose .notes-list { padding-left: 0; list-style: none; }
+.prose .notes-item { margin: 0 0 20px; }
+.notes-item[hidden] { display: none; }
+.notes-item .notes-meta {
+  margin: 0 0 2px;
+  font: 13px/1.6 Inter, Helvetica, Arial, sans-serif;
+  color: var(--ink-faint);
+}
+.notes-item .notes-title { font-size: 17px; font-weight: 600; }
+.notes-item .notes-summary { margin: 2px 0 0; color: var(--ink-soft); }
+.notes-empty[hidden] { display: none; }
+
+/* a post: text at reading width, figures may use the full column */
+.post { max-width: 720px; }
+.post-back { font: 13px/1.6 Inter, Helvetica, Arial, sans-serif; }
+.post-head { margin: 8px 0 24px; }
+.post-head h2 { margin-top: 4px; }
+.post-meta { font: 13px/1.7 Inter, Helvetica, Arial, sans-serif; color: var(--ink-faint); }
+.post-meta a { font-weight: 600; }
+.post figure { margin: 22px 0; }
+/* hand-drawn figures carry dark ink, so they sit on a paper card in both themes */
+.post figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  padding: 8px;
+  background: #fdfcf8;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.post figcaption { margin-top: 6px; font-size: 14px; color: var(--ink-soft); text-align: center; }
+.post math[display="block"] { display: block; margin: 14px 0; overflow-x: auto; overflow-y: hidden; }
+.post blockquote { margin: 0 0 14px; padding-left: 14px; color: var(--ink-soft); border-left: 3px solid var(--rule-strong); }
+/* marker highlights: yellow by default, purple for the second side of a contrast */
+.post mark {
+  padding: 0 2px;
+  color: inherit;
+  background: rgba(242, 196, 90, 0.5);
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.post mark.alt { background: rgba(176, 140, 230, 0.4); }
+:root[data-theme="dark"] .post mark { background: rgba(242, 196, 90, 0.3); }
+:root[data-theme="dark"] .post mark.alt { background: rgba(176, 140, 230, 0.34); }
+.post code { font-size: 0.9em; padding: 1px 4px; background: var(--bg-soft); border-radius: 3px; }
+
 /* --- gallery -------------------------------------------------------- */
 
 .album { margin-bottom: 40px; }
