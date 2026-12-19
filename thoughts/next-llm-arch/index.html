@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,700;1,7..72,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&display=swap">
-<link rel="stylesheet" href="../../css/style.css?v=38">
+<link rel="stylesheet" href="../../css/style.css?v=40">
 </head>
 <body>
 
@@ -35,6 +35,20 @@
 
 <main class="container">
   <div class="columns">
+
+    <nav class="post-side" aria-label="Contents">
+      <p class="post-side-title">Contents</p>
+      <ol>
+        <li><a href="#s-the-standard-decoder-and-its-four">The standard decoder and its four defaults</a></li>
+        <li><a href="#s-shrinking-the-kv-cache">Shrinking the KV cache</a></li>
+        <li><a href="#s-linear-attention-and-hybrids">Linear attention and hybrids</a></li>
+        <li><a href="#s-mixture-of-experts-and-the-ffn">Mixture of experts and the FFN</a></li>
+        <li><a href="#s-normalization-position-and-vocabulary">Normalization, position and vocabulary</a></li>
+        <li><a href="#s-predicting-more-tokens-varying-depth">Predicting more tokens, varying depth</a></li>
+        <li><a href="#s-how-the-pieces-fit-together">How the pieces fit together</a></li>
+        <li><a href="#s-references">References</a></li>
+      </ol>
+    </nav>
 
     <div class="column-main">
       <article class="prose post">
@@ -161,7 +175,7 @@
 
 <h4>Read the old value and write the error: <mark>one gradient step</mark> on an online regression</h4>
 <p>Treat the state as a linear memory that should return the current value when queried with the current key, and measure the miss with a squared loss. <a href="#ref-3">[3]</a></p>
-<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi mathvariant="script">L</mi><mi>t</mi></msub><mo stretchy="false">(</mo><mi>S</mi><mo stretchy="false">)</mo><mo>=</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo stretchy="false">∥</mo><msup><mi>S</mi><mi mathvariant="normal">⊤</mi></msup><msub><mi>k</mi><mi>t</mi></msub><mo>−</mo><msub><mi>v</mi><mi>t</mi></msub><msup><mo stretchy="false">∥</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\mathcal{L}_t(S) = \tfrac12 \lVert S^\top k_t - v_t \rVert^2</annotation></semantics></math>
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi mathvariant="script">L</mi><mi>t</mi></msub><mo stretchy="false">(</mo><mi>S</mi><mo stretchy="false">)</mo><mo>=</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo fence="true" form="prefix" stretchy="false">‖</mo><msup><mi>S</mi><mi mathvariant="normal">⊤</mi></msup><msub><mi>k</mi><mi>t</mi></msub><mo>−</mo><msub><mi>v</mi><mi>t</mi></msub><msup><mo fence="true" form="postfix" stretchy="false">‖</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\mathcal{L}_t(S) = \tfrac12 \lVert S^\top k_t - v_t \rVert^2</annotation></semantics></math>
 <p>Take <mark>one gradient step</mark> on that loss and out comes the delta rule. Read the old value, compute the error, write a fraction of the error back. The new value partly overwrites the old one.</p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><msub><mi>S</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>β</mi><mi>t</mi></msub><mtext> </mtext><msub><mi>k</mi><mi>t</mi></msub><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">(</mo><msub><mi>v</mi><mi>t</mi></msub><mo>−</mo><msubsup><mi>S</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow><mi mathvariant="normal">⊤</mi></msubsup><msub><mi>k</mi><mi>t</mi></msub><msup><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">)</mo><mi mathvariant="normal">⊤</mi></msup></mrow><annotation encoding="application/x-tex">S_t = S_{t-1} + \beta_t\, k_t \big(v_t - S_{t-1}^\top k_t\big)^\top</annotation></semantics></math>
 <p>Expand the brackets and the non-diagonal decay from the previous section appears.</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mo stretchy="false">(</mo><mi>I</mi><mo>−</mo><msub><mi>β</mi><mi>t</mi></msub><msub><mi>k</mi><mi>t</mi></msub><msubsup><mi>k</mi><mi>t</mi><mi mathvariant="normal">⊤</mi></msubsup><mo stretchy="false">)</mo><msub><mi>S</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>β</mi><mi>t</mi></msub><msub><mi>k</mi><mi>t</mi></msub><msubsup><mi>v</mi><mi>t</mi><mi mathvariant="normal">⊤</mi></msubsup></mrow><annotation encoding="application/x-tex">S_t = (I - \beta_t k_t k_t^\top) S_{t-1} + \beta_t k_t v_t^\top</annotation></semantics></math>
@@ -326,7 +340,7 @@
   </div>
 </footer>
 
-<script src="../../js/site.js?v=38"></script>
-<script src="../../js/fx.js?v=38"></script>
+<script src="../../js/site.js?v=40"></script>
+<script src="../../js/fx.js?v=40"></script>
 </body>
 </html>

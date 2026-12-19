@@ -72,6 +72,13 @@
 
 * { box-sizing: border-box; }
 
+/* math font for MathML in posts; self-hosted (SIL OFL 1.1, see fonts/OFL-XCharter-Math.txt) */
+@font-face {
+  font-family: "XCharter Math";
+  src: url("../fonts/XCharter-Math.woff2") format("woff2");
+  font-display: swap;
+}
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {
@@ -678,7 +685,8 @@ hr {
   border-radius: 6px;
 }
 .post figcaption { margin-top: 6px; font-size: 14px; color: var(--ink-soft); text-align: center; }
-.post math[display="block"] { display: block; margin: 14px 0; overflow-x: auto; overflow-y: hidden; }
+.post math { font-family: "XCharter Math", math; }
+.post math[display="block"] { display: block math; margin: 14px 0; overflow-x: auto; overflow-y: hidden; }
 .post blockquote { margin: 0 0 14px; padding-left: 14px; color: var(--ink-soft); border-left: 3px solid var(--rule-strong); }
 /* contents list; section headings land below the top edge */
 .post-toc {
@@ -709,6 +717,34 @@ hr {
   .post figcaption { font-size: 17.5px; }
   .post h3 { margin: 46px 0 12px; font-size: 24.5px; }
   .prose.post h4 { margin: 28px 0 10px; font-size: 21.5px; }
+}
+
+/* contents sidebar: shown only where it fits beside the 880px column, and then
+   it replaces the collapsible list at the top of the post */
+.post-side { display: none; }
+@media (min-width: 1240px) {
+  body:has(.post-side) .container { max-width: 1240px; }
+  .columns:has(.post-side) { flex-wrap: nowrap; gap: 0 40px; }
+  .post-side {
+    display: block;
+    flex: 0 0 240px;
+    position: sticky;
+    top: 24px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    padding: 4px 0 4px 14px;
+    border-left: 1px solid var(--rule);
+  }
+  .post-side-title {
+    margin: 0 0 8px;
+    font: 600 14px/1.6 Inter, Helvetica, Arial, sans-serif;
+    color: var(--ink-soft);
+  }
+  .post-side ol { margin: 0; padding-left: 20px; font: 15px/1.45 Literata, "Source Serif 4", Georgia, serif; color: var(--ink-faint); }
+  .post-side li { margin-bottom: 8px; }
+  .post-side a { color: var(--ink-soft); text-decoration: none; }
+  .post-side a:hover { color: var(--link); }
+  body:has(.post-side) .post-toc { display: none; }
 }
 
 /* marker highlights: yellow by default, purple for the second side of a contrast */
