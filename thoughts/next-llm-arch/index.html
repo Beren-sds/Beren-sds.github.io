@@ -79,13 +79,13 @@
 
 <h4>Most open models still take the <mark>dense decoder-only stack</mark> with Pre-RMSNorm, SwiGLU, and RoPE as their reference</h4>
 <p>Start with the skeleton itself. Each layer has two sub-blocks. Attention moves information between tokens, the FFN transforms each token on its own, and both are wrapped in residual connections. <a href="#ref-1">[1]</a></p>
-<figure><img src="figs/block.png" alt="Most open models still take the dense decoder-only stack with Pre-RMSNorm, SwiGLU, and RoPE as their reference" width="1220" height="1000"></figure>
+<figure><img src="figs/block.png" alt="Most open models still take the dense decoder-only stack with Pre-RMSNorm, SwiGLU, and RoPE as their reference" width="1440" height="1156"></figure>
 <p><strong>Since LLaMA, open models have mostly settled on one configuration of this stack, Pre-RMSNorm plus SwiGLU plus RoPE. We will get to each of the three later. For now, think of this configuration as the control group. Nearly every later design is defined relative to it and compared against it.</strong></p>
 <p>The stack is convenient because it quietly assumes a few things. Once those assumptions are written down, every architecture in the rest of this post has an obvious slot to go in.</p>
 
 <h4>The standard decoder rests on <mark>four defaults</mark>, and most new architectures <mark>relax only one of them</mark></h4>
 <p>The stack assumes four things, and it helps to name them. The first is fixed processing. Every token goes through the same parameter blocks and the same number of layers, more or less regardless of what the token is or how hard it is to predict. The second is fixed transformations. The nonlinearity, the normalization and the residual path of each block are all decided in advance.</p>
-<figure><img src="figs/assume.png" alt="The standard decoder rests on four defaults, and most new architectures relax only one of them" width="1440" height="909"></figure>
+<figure><img src="figs/assume.png" alt="The standard decoder rests on four defaults, and most new architectures relax only one of them" width="1440" height="1061"></figure>
 <p>The third is append-only history. Every layer keeps the K and V of every token it has seen, and the cache only ever grows. The fourth is one-step prediction with immediate commitment. Each position is trained to predict just the next token, and whatever it predicts is written into the sequence right away.</p>
 <p>Most of the architectures below relax exactly one of these four and keep the other three. To see which one is worth relaxing, we first need to know where these defaults put the cost.</p>
 
@@ -110,7 +110,7 @@
 <h4>The KV cache is the product of tokens, KV heads, head width, and layers, and <mark>each method family shrinks one factor</mark></h4>
 <p>The size of the KV cache is a product of four factors.</p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>N</mi><mrow><mi>K</mi><mi>V</mi></mrow></msub><mo>=</mo><mn>2</mn><mo>⋅</mo><mi>L</mi><mo>⋅</mo><mi>T</mi><mo>⋅</mo><msub><mi>H</mi><mrow><mi>k</mi><mi>v</mi></mrow></msub><mo>⋅</mo><msub><mi>d</mi><mi>H</mi></msub></mrow><annotation encoding="application/x-tex">N_{KV} = 2 \cdot L \cdot T \cdot H_{kv} \cdot d_H</annotation></semantics></math>
-<figure><img src="figs/kvaxes.png" alt="The KV cache is the product of tokens, KV heads, head width, and layers, and each method family shrinks one factor" width="1440" height="815"></figure>
+<figure><img src="figs/kvaxes.png" alt="The KV cache is the product of tokens, KV heads, head width, and layers, and each method family shrinks one factor" width="1440" height="1061"></figure>
 <p>Once you write it this way, the menu of compression methods falls out, because each family goes after one factor. You can keep fewer tokens with eviction or sparse reads, fewer KV heads with GQA or MQA, a narrower width per token with MLA, or one cache shared by adjacent layers.</p>
 <p><strong>One caveat before going on. These methods mostly save memory and memory traffic. The attention compute during training, the part that grows quadratically with length, stays largely where it was. They ease the decoding bill.</strong></p>
 <p>Let&#x27;s start with the token factor and the bluntest idea, which is to store fewer tokens.</p>
@@ -131,7 +131,7 @@
 <h4>GQA lets a group of query heads share one K and V, cutting the cache to <mark>g/H</mark> of its size</h4>
 <p>GQA is about as simple as these ideas get. Split the H query heads into g groups and let each group share one pair of K and V heads.</p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>cache</mtext><mo>∝</mo><mi>g</mi><mo>⋅</mo><msub><mi>d</mi><mi>H</mi></msub><mspace width="1em"/><mo stretchy="false">(</mo><mtext>MHA: </mtext><mi>H</mi><mo>⋅</mo><msub><mi>d</mi><mi>H</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\text{cache} \propto g \cdot d_H \quad (\text{MHA: } H \cdot d_H)</annotation></semantics></math>
-<figure><img src="figs/gqa.png" alt="GQA lets a group of query heads share one K and V, cutting the cache to g/H of its size" width="1400" height="860"></figure>
+<figure><img src="figs/gqa.png" alt="GQA lets a group of query heads share one K and V, cutting the cache to g/H of its size" width="1440" height="1023"></figure>
 <p>g ranges from 1 to H, and both ends are familiar. With g = 1 you get MQA, and the cache is H times smaller. With g = H you are back at plain MHA.</p>
 <p><strong>It is easy to implement and stable in accuracy, which is why GQA is the <mark>most widely used</mark> choice in practice.</strong></p>
 <p>GQA cuts the number of heads. The other route is to compress the width each token stores.</p>
@@ -139,7 +139,7 @@
 <h4>MLA caches one <mark>low-dimensional latent</mark> and folds the up-projections into other matrices, while RoPE takes a small separate branch</h4>
 <p>MLA stores a single <mark>low-dimensional latent</mark> c per token and up-projects it into K and V when they are needed. <a href="#ref-2">[2]</a></p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>c</mi><mi>t</mi></msub><mo>=</mo><msup><mi>W</mi><mrow><mi>D</mi><mi>K</mi><mi>V</mi></mrow></msup><msub><mi>h</mi><mi>t</mi></msub><mo separator="true">,</mo><mspace width="1em"/><msub><mi>k</mi><mi>t</mi></msub><mo>=</mo><msup><mi>W</mi><mrow><mi>U</mi><mi>K</mi></mrow></msup><msub><mi>c</mi><mi>t</mi></msub><mo separator="true">,</mo><mspace width="1em"/><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><msup><mi>W</mi><mrow><mi>U</mi><mi>V</mi></mrow></msup><msub><mi>c</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">c_t = W^{DKV} h_t,\quad k_t = W^{UK} c_t,\quad v_t = W^{UV} c_t</annotation></semantics></math>
-<figure><img src="figs/mla.png" alt="MLA caches one low-dimensional latent and folds the up-projections into other matrices, while RoPE takes a small separate branch" width="1360" height="880"></figure>
+<figure><img src="figs/mla.png" alt="MLA caches one low-dimensional latent and folds the up-projections into other matrices, while RoPE takes a small separate branch" width="1440" height="1061"></figure>
 <p>The obvious worry is decoding, where reconstructing every past key from its latent at every step would hand the memory savings straight back as compute. MLA skips the reconstruction entirely. When scoring, the up-projection for k is multiplied into the query, so the query scores the latent directly. The up-projection for v gets folded into the output projection the same way.</p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mi>q</mi><mi>t</mi><mi mathvariant="normal">⊤</mi></msubsup><msub><mi>k</mi><mi>j</mi></msub><mo>=</mo><mo stretchy="false">(</mo><msup><mi>W</mi><mrow><mi>U</mi><mi>K</mi><mi mathvariant="normal">⊤</mi></mrow></msup><msub><mi>q</mi><mi>t</mi></msub><msup><mo stretchy="false">)</mo><mi mathvariant="normal">⊤</mi></msup><msub><mi>c</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">q_t^\top k_j = (W^{UK\top} q_t)^\top c_j</annotation></semantics></math>
 <p><strong>RoPE is where this gets awkward. Its rotation depends on position, and sitting between the query and the latent it blocks the folding. So MLA adds a small rotary key, shared by all heads, to carry the position, and keeps the main latent position-free.</strong></p>
@@ -192,7 +192,7 @@
 
 <h4>Linear layers and softmax attention alternate at about <mark>3:1</mark>, now at trillion-parameter scale</h4>
 <p>Qwen3-Next, Qwen3.5/3.6, Kimi Linear and Kimi K3 all alternate linear and attention layers at roughly <mark>3:1</mark>.</p>
-<figure><img src="figs/hybrid.png" alt="Linear layers and softmax attention alternate at about 3:1, now at trillion-parameter scale" width="1240" height="940"></figure>
+<figure><img src="figs/hybrid.png" alt="Linear layers and softmax attention alternate at about 3:1, now at trillion-parameter scale" width="1440" height="1012"></figure>
 <p>The scale is large, too. Kimi K3 has 2.8T parameters, 104B of them active, and a 1M-token context.</p>
 <p><strong>The division of labor is clean. Attention layers keep an addressable memory, and linear layers handle the rest of the sequence mixing in a compact state.</strong></p>
 <p>Training and prefill use chunkwise-parallel kernels that pass only a fixed-size state from one chunk to the next.</p>
@@ -209,7 +209,7 @@
 <h4>MoE activates only the <mark>top-k experts</mark>, so expert compute scales with the active ones, while the router, memory and communication scale with the total</h4>
 <p>Recall that at hidden width 4d the FFN holds about two thirds of a block&#x27;s weights. MoE splits it into n experts and sends each token only to the k experts the router scores highest.</p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>y</mi><mo>=</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mrow><mi mathvariant="normal">T</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">p</mi><mi mathvariant="normal">K</mi></mrow><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow></munder><msub><mi>r</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mtext> </mtext><msub><mi>E</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">y = \sum_{i \in \mathrm{TopK}(r(x))} r_i(x)\, E_i(x)</annotation></semantics></math>
-<figure><img src="figs/moe.png" alt="MoE activates only the top-k experts, so expert compute scales with the active ones, while the router, memory and communication scale with the total" width="1400" height="920"></figure>
+<figure><img src="figs/moe.png" alt="MoE activates only the top-k experts, so expert compute scales with the active ones, while the router, memory and communication scale with the total" width="1440" height="1061"></figure>
 <p>The expert compute per token is then set by the number and width of the active experts, and the total n drops out. DeepSeek-V3 has 671B parameters and activates 37B per token.</p>
 <p><strong>That is only half the bill, though. The router still scores all n experts, and parameter memory, optimizer state, dispatch and cross-device communication all grow with n. MoE decouples compute from total parameters, while memory and communication still scale with the total.</strong></p>
 <p>Sparse activation brings a new problem. The router may end up favoring a few experts.</p>
@@ -244,7 +244,7 @@
 
 <h4>Normalization placement determines how gradients flow, and newer methods modify <mark>the residual connection itself</mark></h4>
 <p>Start with where the normalization goes. Post-LN normalizes after the residual sum and needs warmup once the stack gets deep. Pre-LN normalizes only the sub-layer input and leaves the residual path as an identity, so gradients pass straight through.</p>
-<figure><img src="figs/norm.png" alt="Normalization placement determines how gradients flow, and newer methods modify the residual connection itself" width="1360" height="920"></figure>
+<figure><img src="figs/norm.png" alt="Normalization placement determines how gradients flow, and newer methods modify the residual connection itself" width="1440" height="1080"></figure>
 <p>QK-Norm normalizes q and k before scoring to keep attention logits from growing. OLMo2, Qwen3, Gemma3 and GLM-4.5 all use it.</p>
 <p>More recent work modifies <mark>the residual connection itself</mark>. DeepSeek-V4&#x27;s mHC keeps several residual streams and constrains the matrix that mixes them to be doubly stochastic, with spectral norm at most 1. Kimi K3&#x27;s AttnRes aggregates earlier layer outputs with softmax attention in place of the fixed unit-weight sum.</p>
 <p>Next is position, and how positional information gets into attention.</p>
@@ -252,7 +252,7 @@
 <h4>RoPE rotates q and k by their absolute positions, so their dot product retains <mark>only the relative offset</mark></h4>
 <p>RoPE rotates q and k by their own absolute positions. <a href="#ref-5">[5]</a></p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mi>q</mi><mo stretchy="false">˜</mo></mover><mi>i</mi></msub><mo>=</mo><msub><mi>R</mi><mi>i</mi></msub><mtext> </mtext><msub><mi>q</mi><mi>i</mi></msub><mo separator="true">,</mo><mspace width="2em"/><msub><mover accent="true"><mi>k</mi><mo stretchy="false">˜</mo></mover><mi>j</mi></msub><mo>=</mo><msub><mi>R</mi><mi>j</mi></msub><mtext> </mtext><msub><mi>k</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">\tilde q_i = R_i\, q_i,\qquad \tilde k_j = R_j\, k_j</annotation></semantics></math>
-<figure><img src="figs/rope.png" alt="RoPE rotates q and k by their absolute positions, so their dot product retains only the relative offset" width="1280" height="900"></figure>
+<figure><img src="figs/rope.png" alt="RoPE rotates q and k by their absolute positions, so their dot product retains only the relative offset" width="1440" height="1061"></figure>
 <p>The nice part shows up in the dot product. The rotations satisfy this identity,</p>
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mi>R</mi><mi>i</mi><mi mathvariant="normal">⊤</mi></msubsup><msub><mi>R</mi><mi>j</mi></msub><mo>=</mo><msub><mi>R</mi><mrow><mi>j</mi><mo>−</mo><mi>i</mi></mrow></msub></mrow><annotation encoding="application/x-tex">R_i^\top R_j = R_{j-i}</annotation></semantics></math>
 <p><strong>so the two absolute positions leave only their relative offset in the score.</strong></p>
@@ -277,7 +277,7 @@
 
 <h4>MTP has each position predict several future tokens, while sequential modules <mark>preserve the causal chain</mark> between them</h4>
 <p>Start with where one token per step stalls. In small-batch decoding the weights and the KV cache are loaded again and again while the arithmetic units sit mostly idle.</p>
-<figure><img src="figs/mtp.png" alt="MTP has each position predict several future tokens, while sequential modules preserve the causal chain between them" width="1400" height="900"></figure>
+<figure><img src="figs/mtp.png" alt="MTP has each position predict several future tokens, while sequential modules preserve the causal chain between them" width="1440" height="1061"></figure>
 <p>A natural idea is to have each position predict several future tokens. The most direct version adds parallel heads that each predict a later token independently. The trouble is that they learn marginals and get less accurate the further out they go.</p>
 <p>DeepSeek-V3&#x27;s MTP module makes it sequential. It concatenates the previous representation with the next token&#x27;s embedding and applies one more Transformer block, so the sequential dependency between predictions is preserved.</p>
 <p><strong>In training it is an auxiliary objective, and at inference it can stay on as a drafter.</strong></p>
@@ -297,7 +297,7 @@
 
 <h4>Early exit, MoD and looped depth make depth <mark>an allocatable resource</mark>, but shared-weight loops only partly replace independent layers</h4>
 <p>There are a few ways to relax this one. Early exit stops at an intermediate layer once the model is confident. The skipped layers then have no KV, so later tokens recompute it from the state copied at the exit layer.</p>
-<figure><img src="figs/depth.png" alt="Early exit, MoD and looped depth make depth an allocatable resource, but shared-weight loops only partly replace independent layers" width="1400" height="900"></figure>
+<figure><img src="figs/depth.png" alt="Early exit, MoD and looped depth make depth an allocatable resource, but shared-weight loops only partly replace independent layers" width="1440" height="1061"></figure>
 <p>MoD lets only some tokens into each layer and passes the rest along the residual. One subtlety is that its training-time top-k runs over the whole sequence, and that step is not causal.</p>
 <p><strong>Looped Transformers reuse one set of layers. How far that substitutes for unique layers is measured by a recurrence-equivalence exponent, where 0 means no gain and 1 means full equivalence. The estimate is 0.46, or 0.38 with truncated backpropagation. In other words, shared-weight loops only partly replace independent layers.</strong></p>
 <p>Together these turn depth into a resource you can allocate. In real models, these components are used in combination.</p>
@@ -312,7 +312,7 @@
 
 <h4>The four directions <mark>constrain each other</mark>, and a mechanism&#x27;s value depends on the costs it adds elsewhere</h4>
 <p>Optimizing each piece on its own runs into the fact that the four directions <mark>constrain each other</mark>. The operator decides how history is stored, with attention keeping per-token KV and linear layers keeping a compressed state.</p>
-<figure><img src="figs/joint.png" alt="The four directions constrain each other, and a mechanism&#x27;s value depends on the costs it adds elsewhere" width="1440" height="895"></figure>
+<figure><img src="figs/joint.png" alt="The four directions constrain each other, and a mechanism&#x27;s value depends on the costs it adds elsewhere" width="1440" height="1061"></figure>
 <p>MoE manages parameters and compressed attention manages the cache. They look like separate concerns, yet at the system level they draw on the same memory, bandwidth and communication.</p>
 <p><strong>Delayed commitment needs temporary states that can branch and roll back, and aggressive cache compression makes verification and rollback harder. Finer tokens mean longer sequences and larger states, and the same number of MTP steps reaches less far ahead.</strong></p>
 <p>So what a mechanism is worth depends on the costs it adds elsewhere. Put these couplings side by side and a few open questions remain.</p>
