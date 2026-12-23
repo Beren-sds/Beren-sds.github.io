@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fine-tuning language models with differential privacy · Qingyu Meng</title>
-<meta name="description" content="A note on fine-tuning language models with differential privacy: why large batches and large models help, how to clip every example cheaply, what zeroth-order methods buy, how protecting a user differs from protecting an example, and how to compare the ε of different papers.">
+<meta name="description" content="Add noise 12 times as long as the gradient, and a language model still learns. Stranger still, the bigger the model, the less privacy costs it. We take fifty thousand private examples and work through the puzzle one obstacle at a time: first the noise, then the GPU memory, then people who contribute more than one example.">
 <script>(function(){try{localStorage.removeItem("theme");var t=localStorage.getItem("theme-choice");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){console.warn("Theme: the saved choice could not be read.",e);}})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

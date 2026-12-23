@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Differential privacy accounting · Qingyu Meng</title>
-<meta name="description" content="A note on where the ε in differential privacy comes from: two attacks that force us to add noise, one Gaussian mechanism followed through naive addition, advanced composition, RDP and Gaussian DP, what sampling changes in DP-SGD, and how to read a reported ε.">
+<meta name="description" content="Run the same private mechanism ten thousand times. Add up the cost run by run and you get ε = 489. Do the exact calculation and you get 4.38. Same mechanism, same noise, so where did the rest go? We start with a simple attack, add a little noise, and close the gap step by step.">
 <script>(function(){try{localStorage.removeItem("theme");var t=localStorage.getItem("theme-choice");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){console.warn("Theme: the saved choice could not be read.",e);}})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

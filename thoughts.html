@@ -53,27 +53,27 @@
           <li class="notes-item" data-kind="note">
             <p class="notes-meta">23 Dec 2026 &middot; Note</p>
             <a class="notes-title" href="thoughts/statistical-ml/">Statistical machine learning</a>
-            <p class="notes-summary">A course note on why learning from data works and when it fails: risk and inductive bias, linear regression and classification, generalisation bounds and stability, ensembles, kernels and neural networks, benign overfitting, clustering and dimension reduction, and what data, benchmarks, fairness criteria and explanations can tell us.</p>
+            <p class="notes-summary">Put four points on a page, and infinitely many curves pass through all of them. Why does almost everyone draw the straight line, and why does that work so often? Twelve chapters start from this picture and build up, one step at a time, to models that memorise their training data and still predict well.</p>
           </li>
           <li class="notes-item" data-kind="note">
             <p class="notes-meta">22 Dec 2026 &middot; Note</p>
             <a class="notes-title" href="thoughts/dp-finetuning/">Fine-tuning language models with differential privacy</a>
-            <p class="notes-summary">A note on fine-tuning language models with differential privacy: why large batches and large models help, how to clip every example cheaply, what zeroth-order methods buy, how protecting a user differs from protecting an example, and how to compare the ε of different papers.</p>
+            <p class="notes-summary">Add noise 12 times as long as the gradient, and a language model still learns. Stranger still, the bigger the model, the less privacy costs it. We take fifty thousand private examples and work through the puzzle one obstacle at a time: first the noise, then the GPU memory, then people who contribute more than one example.</p>
           </li>
           <li class="notes-item" data-kind="note">
             <p class="notes-meta">21 Dec 2026 &middot; Note</p>
             <a class="notes-title" href="thoughts/dp-accounting/">Differential privacy accounting</a>
-            <p class="notes-summary">A note on where the ε in differential privacy comes from: two attacks that force us to add noise, one Gaussian mechanism followed through naive addition, advanced composition, RDP and Gaussian DP, what sampling changes in DP-SGD, and how to read a reported ε.</p>
+            <p class="notes-summary">Run the same private mechanism ten thousand times. Add up the cost run by run and you get ε = 489. Do the exact calculation and you get 4.38. Same mechanism, same noise, so where did the rest go? We start with a simple attack, add a little noise, and close the gap step by step.</p>
           </li>
           <li class="notes-item" data-kind="note">
             <p class="notes-meta">19 Dec 2026 &middot; Note</p>
             <a class="notes-title" href="thoughts/mi-safety/">Mechanistic interpretability for AI safety</a>
-            <p class="notes-summary">A note on what we can read out of a network&#x27;s internals, how to check what we read, and how far that understanding makes models safer: features and SAEs, circuits and causal checks, probes and lenses, steering and editing, and the risks and open problems.</p>
+            <p class="notes-summary">Tell one particular model that the year is 2023 and it writes secure code. Tell it 2024 and it slips in a vulnerability, even after the standard safety training. If tests from the outside can miss that, what can we see by opening the model up? We try the tools one by one and check how far to trust each of them.</p>
           </li>
           <li class="notes-item" data-kind="note">
             <p class="notes-meta">16 Dec 2026 &middot; Note</p>
             <a class="notes-title" href="thoughts/next-llm-arch/">Next-generation LLM architectures</a>
-            <p class="notes-summary">A note on the four defaults of the standard decoder and how recent models swap them out one plank at a time, like the ship of Theseus: KV compression, linear and hybrid layers, MoE, multi-token prediction and variable depth.</p>
+            <p class="notes-summary">Put the 2017 Transformer diagram next to a current open model, and most of the parts still line up. The changes are like the ship of Theseus, one plank swapped at a time while the ship stays at sea. We pick up each new plank and see what it buys and what it costs.</p>
           </li>
         </ul>
         <p class="note notes-empty">To be added.</p>
