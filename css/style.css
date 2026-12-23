@@ -685,8 +685,14 @@ hr {
   border-radius: 6px;
 }
 .post figcaption { margin-top: 6px; font-size: 14px; color: var(--ink-soft); text-align: center; }
-.post math { font-family: "XCharter Math", math; }
-.post math[display="block"] { display: block math; margin: 14px 0; overflow-x: auto; overflow-y: hidden; }
+.post math { font-family: "XCharter Math", math; font-variant-numeric: lining-nums; }
+/* the padding keeps tall marks (transpose signs, hats) inside the box, which clips what overflows */
+.post math[display="block"] { display: block math; margin: 10px 0; padding: 4px 0; overflow-x: auto; overflow-y: hidden; }
+/* aligned equations: browsers centre table cells and ignore columnalign */
+.post mtable[columnalign^="right"] mtd:nth-child(odd) { text-align: right; }
+.post mtable[columnalign^="right"] mtd:nth-child(even), .post mtable[columnalign^="left"] mtd { text-align: left; }
+/* symbols in running text keep the line spacing even */
+.post sub, .post sup { font-size: 0.72em; line-height: 0; }
 .post blockquote { margin: 0 0 14px; padding-left: 14px; color: var(--ink-soft); border-left: 3px solid var(--rule-strong); }
 /* contents list; section headings land below the top edge */
 .post-toc {
@@ -745,6 +751,25 @@ hr {
   .post-side a { color: var(--ink-soft); text-decoration: none; }
   .post-side a:hover { color: var(--link); }
   body:has(.post-side) .post-toc { display: none; }
+}
+
+/* a third heading level, for posts that need one */
+.prose.post h5 { margin: 20px 0 6px; font-size: 16px; font-weight: 700; line-height: 1.4; }
+.post h4[id] { scroll-margin-top: 16px; }
+/* .post-chapters: h3 opens a chapter, h4 a part of it, h5 a section */
+.post-chapters h3 { margin-top: 48px; padding-top: 18px; font-size: 21px; border-top: 1px solid var(--rule-strong); }
+.prose.post-chapters h4 { margin: 30px 0 8px; font-size: 18px; }
+/* .toc-nested: contents that fold open to the parts of each h3 */
+.toc-nested li summary { display: flex; justify-content: space-between; gap: 8px; margin: 0; font: inherit; color: inherit; cursor: pointer; list-style: none; }
+.toc-nested li summary::-webkit-details-marker { display: none; }
+.toc-nested li summary::after { content: "+"; flex: 0 0 20px; text-align: center; color: var(--ink-faint); }
+.toc-nested li details[open] > summary::after { content: "\2212"; }
+.prose .toc-nested ul, .toc-nested ul { margin: 4px 0 8px; padding-left: 2px; list-style: none; font-size: 0.93em; }
+.toc-nested ul li { margin-bottom: 4px; }
+@media (min-width: 769px) {
+  .prose.post h5 { margin: 28px 0 8px; font-size: 20.5px; }
+  .post-chapters h3 { margin-top: 72px; padding-top: 28px; font-size: 26.5px; }
+  .prose.post-chapters h4 { margin: 44px 0 10px; font-size: 24px; }
 }
 
 /* marker highlights: yellow by default, purple for the second side of a contrast */
