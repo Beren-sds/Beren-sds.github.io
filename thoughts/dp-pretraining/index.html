@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pretraining with differential privacy · Qingyu Meng</title>
+<meta name="description" content="Fine-tune a model privately, and it may still recite what it read on the web before that. To cover those pages too, the noise has to start at the very first training step. We follow the road to VaultGemma, where a batch holds about half a million examples and the noise shrinks to 0.04 times the largest possible gradient.">
+<script>(function(){try{localStorage.removeItem("theme");var t=localStorage.getItem("theme-choice");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);}}catch(e){console.warn("Theme: the saved choice could not be read.",e);}})();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,700;1,7..72,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="../../css/style.css?v=41">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container">
+    <h1><a href="../../index.html">Qingyu Meng <span class="ipa">[tɕʰiŋ'y, mɤŋ]</span></a></h1>
+    <div class="header-tools">
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+        <svg class="icon-theme" viewBox="0 0 24 24" aria-hidden="true"><mask id="tt-mask"><rect width="24" height="24" fill="#fff"/><circle class="tt-bite" cx="17" cy="7" r="7" fill="#000"/></mask><circle class="tt-disc" cx="12" cy="12" r="9" mask="url(#tt-mask)"/><g class="tt-rays"><line x1="19.6" y1="12" x2="22.2" y2="12"/><line x1="17.37" y1="17.37" x2="19.21" y2="19.21"/><line x1="12" y1="19.6" x2="12" y2="22.2"/><line x1="6.63" y1="17.37" x2="4.79" y2="19.21"/><line x1="4.4" y1="12" x2="1.8" y2="12"/><line x1="6.63" y1="6.63" x2="4.79" y2="4.79"/><line x1="12" y1="4.4" x2="12" y2="1.8"/><line x1="17.37" y1="6.63" x2="19.21" y2="4.79"/></g></svg>
+      </button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    </div>
+    <nav class="site-header-nav" id="site-nav">
+      <a href="../../index.html">Home</a>
+      <a href="../../publications.html">Publications</a>
+      <a href="../../thoughts.html" class="is-current">Thoughts</a>
+      <a href="../../service.html">Service</a>
+      <a href="../../grants.html">Grants</a>
+      <a href="../../gallery.html">Gallery</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <div class="columns">
+
+    <nav class="post-side" aria-label="Contents">
+      <p class="post-side-title">Contents</p>
+      <ol>
+        <li><a href="#s-why-start-at-pretraining">Why start at pretraining</a></li>
+        <li><a href="#s-a-batch-of-two-million">A batch of two million</a></li>
+        <li><a href="#s-how-to-spend-the-budget">How to spend the budget</a></li>
+        <li><a href="#s-vaultgemma">VaultGemma</a></li>
+        <li><a href="#s-doing-without-sampling">Doing without sampling</a></li>
+        <li><a href="#s-where-the-floor-is">Where the floor is</a></li>
+        <li><a href="#s-wrapping-up">Wrapping up</a></li>
+        <li><a href="#s-references">References</a></li>
+      </ol>
+    </nav>
+
+    <div class="column-main">
+      <article class="prose post">
+        <p class="post-back"><a href="../../thoughts.html">&larr; All thoughts</a></p>
+        <header class="post-head">
+          <h2>Pretraining with differential privacy</h2>
+          <p class="post-meta"><time datetime="2026-12-29">29 Dec 2026</time> &middot; Note &middot; <a href="dp-pretraining.pdf">PDF</a></p>
+        </header>
+
+        <details class="post-toc">
+          <summary>Contents</summary>
+          <ol>
+            <li><a href="#s-why-start-at-pretraining">Why start at pretraining</a></li>
+            <li><a href="#s-a-batch-of-two-million">A batch of two million</a></li>
+            <li><a href="#s-how-to-spend-the-budget">How to spend the budget</a></li>
+            <li><a href="#s-vaultgemma">VaultGemma</a></li>
+            <li><a href="#s-doing-without-sampling">Doing without sampling</a></li>
+            <li><a href="#s-where-the-floor-is">Where the floor is</a></li>
+            <li><a href="#s-wrapping-up">Wrapping up</a></li>
+            <li><a href="#s-references">References</a></li>
+          </ol>
+        </details>
+
+<p>In the previous note on fine-tuning, we treated the pretraining data as public, and ε covered the fine-tuning stage only. That was convenient, but it left a large gap. Nearly all the text a model has seen comes from pretraining, and web pages contain names, addresses and private conversations too.</p>
+<p>Closing it means training with differential privacy from the very first step. In 2021, this was still at the stage of BERT. In 2025, Google released VaultGemma, a model with 1 billion parameters whose whole training run satisfies ε = 2. This note follows that road: which problems had to be solved, what it cost and how much quality was lost. <a href="#ref-1">[1]</a> <a href="#ref-2">[2]</a></p>
+<p>One number to keep in mind. In the fine-tuning example of the previous note, the noise was about 12 times as long as the largest possible gradient. For VaultGemma, the ratio is about 0.04. Same formula, a difference of more than three hundred times, and scale explains all of it. You only need to know what σ, q, ε and the batch size are. We will pick up the rest on the way.</p>
+
+<h3 id="s-why-start-at-pretraining">Why start at pretraining</h3>
+
+<h4>The model has already memorised pretraining data, and noise added later cannot erase it</h4>
+<p>Imagine a company that takes a public model, fine-tunes it on internal email with differential privacy, and calls the result private. Strictly speaking, it only answers for the email. Whatever web pages the model read and memorised during pretraining are still in there, and no amount of noise during fine-tuning will remove them. <a href="#ref-1">[1]</a></p>
+<figure><img src="figs/p01-why.png" alt="The model has already memorised pretraining data, and noise added later cannot erase it" width="1400" height="790"></figure>
+<p>Open weights make it worse. The attacker is not limited by an interface and can try over and over until the training text comes out. The authors of VaultGemma warn that calling such a model private can create a false sense of security.</p>
+<p><strong>To cover <mark>every piece of text</mark> the model has seen, there is only one way: clip and add noise at every step, starting from random initialisation. By post-processing, whatever happens afterwards, the pretraining data stays protected by the same ε.</strong></p>
+<p>The difficulty is that pretraining has nothing to stand on. Fine-tuning works because pretraining has already done most of the job. Now everything has to be learned from scratch in the presence of noise. Can that be done?</p>
+
+<h4>Scale helps a great deal. With batches a thousand times larger, the noise becomes shorter than the largest gradient</h4>
+<p>Before giving up, let us plug numbers into the formula from the previous note. Each coordinate of the averaged gradient carries noise with standard deviation σC/B, and over p coordinates the noise vector has length about</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mi>σ</mi><mi>C</mi></mrow><mi>B</mi></mfrac><msqrt><mi>p</mi></msqrt></mrow><annotation encoding="application/x-tex">\frac{\sigma C}{B}\sqrt{p}</annotation></semantics></math>
+<p><strong>In the fine-tuning example, the batch was 1024 with 125 million parameters, and the noise length was about 12C against a gradient of at most C. VaultGemma uses a batch of 517,989. Its parameters grow to 1 billion, yet the noise length is only about 0.038C, far below the gradient&#x27;s maximum. The earlier DP-BERT reaches a batch of 2.1 million, and solving for σ with RDP puts its noise at about 0.011C.</strong> <a href="#ref-1">[1]</a> <a href="#ref-2">[2]</a></p>
+<p>A batch a thousand times larger shrinks the noise by almost as much, and the √p from extra parameters cannot keep up. Pretraining has enormous amounts of data and can afford such batches. This is its advantage over fine-tuning.</p>
+<p>Of course, C is only an upper limit. Late in training, the gradients of different examples cancel and the average is much shorter, as we will see. Still, the question has shifted from “will the noise drown the gradient” to “do we have <mark>the data and compute</mark> for batches this large”. The first serious answer came from DP-BERT.</p>
+
+<h3 id="s-a-batch-of-two-million">A batch of two million</h3>
+
+<h4>With steps and ε fixed, going from 65 thousand to two million raises accuracy from 40% to 60.5%</h4>
+<p>In 2021, Anil et al. trained BERT-large from scratch with differential privacy. The data are Wikipedia and a book corpus split into 346 million examples, each a sentence pair of 128 tokens. The privacy unit is one such example, with ε = 5.36 and δ equal to one over the number of examples. <a href="#ref-2">[2]</a></p>
+<figure><img src="figs/p02-batch.png" alt="With steps and ε fixed, going from 65 thousand to two million raises accuracy from 40% to 60.5%" width="1440" height="972"></figure>
+<p><strong>They fix 20,000 steps and vary only the batch. Each time, σ is recomputed so that the total ε stays the same. The figure shows the result: about 40% at 65,536, about 51% at 262 thousand, about 58% at one million, and 60.5% at two million. Non-private training reaches 70%.</strong></p>
+<p>This agrees with the previous note: σ/B determines the outcome, and the batch is the most direct way to lower it. Diminishing returns are visible as well. From one to two million, computation doubles and accuracy gains about two points.</p>
+<p>What does a batch this large actually cost?</p>
+
+<h4>The same data is read more than a hundred times, at about 90 times the computation of ordinary training</h4>
+<p>Let us add it up. At 20,000 steps of 2,097,152 examples, training processes about 42 billion examples. The data has only 346 million, so the same data is read about 121 times over.</p>
+<p><strong>Non-private BERT-large reaches 70% in 14,063 steps at a batch of 32,768, about 1.3 passes. The computation differs by a factor of about 91, and accuracy is still 9.5 points lower. Here the price of privacy is very tangible: compute, over and over.</strong> <a href="#ref-2">[2]</a></p>
+<p>You may ask whether reading each example 121 times uses up the privacy. It does not, because the accounting already covers it. Each step uses a sampling rate of B/N over 20,000 steps, and σ is solved from those values. The extra passes raise σ from 0.55 to 1.28, a cost the larger batch more than offsets.</p>
+<p>A caveat is due. The paper does not report σ, and the values above were computed for this note with RDP, assuming Poisson sampling. The paper describes drawing a fixed number of random examples per step, which does not quite match the assumption of the accounting. Part five comes back to this.</p>
+
+<h4>Noise keeps lengthening the weights under a normalisation layer, which shrinks their gradients. Strong weight decay pulls them back</h4>
+<p>Anil et al. noticed something curious. Transformers are full of normalisation layers. If the output of a weight matrix W is normalised immediately, doubling W leaves the final output completely unchanged, and the gradient with respect to W halves. In other words, gradient size is inversely proportional to the length of W. <a href="#ref-2">[2]</a></p>
+<figure><img src="figs/p02-norm.png" alt="Noise keeps lengthening the weights under a normalisation layer, which shrinks their gradients. Strong weight decay pulls them back" width="1440" height="942"></figure>
+<p><strong>Usually this is harmless. However, differential privacy adds random noise at every step, and in high dimensions a random vector is almost always perpendicular to W. By Pythagoras, adding a perpendicular vector can only increase the length. So W keeps growing and its gradient keeps shrinking. The learning rate stays nominally unchanged, yet the model learns more and more slowly. It is a slow-acting trap.</strong></p>
+<p>The figure shows a small simulation run for this note, training a 1000-dimensional vector on a loss that ignores scale. Without weight decay the length reaches 2.8 times its start after 3,000 steps, and the gradient shrinks accordingly. With weight decay the length settles quickly. The toy only illustrates the mechanism. How much decay is right depends on the real task.</p>
+<p>On the real DP-BERT, 30 rounds of automatic tuning chose a weight decay of 1.0, right at the top of the search range and far above usual values. The tuning itself is not counted in ε, which the authors acknowledge.</p>
+
+<h4>No. Early gradients are large and a smaller batch is enough. Growing it later saves about 14% of the examples</h4>
+<p>Earlier we noted that C is only an upper limit on the averaged gradient. Here is what happens in practice. Anil et al. measured the ratio of the averaged gradient length to the noise length. At a batch of 65,536, it starts above roughly 0.3 and ends near 0.03. At two million, it falls from between 5 and 10 to about 0.07. <a href="#ref-2">[2]</a></p>
+<figure><img src="figs/p02-snr.png" alt="No. Early gradients are large and a smaller batch is enough. Growing it later saves about 14% of the examples" width="1400" height="810"></figure>
+<p>Why does it fall? Early on, almost every example pushes the model in the same direction, so the average stays long. Later, once the easy patterns are learned, different examples pull in conflicting directions and most of the gradient cancels. The noise is fixed by σ and the batch, so it stays constant throughout.</p>
+<p><strong>With a strong signal early on, there is no need to start at the largest batch. They begin at 262 thousand and raise it in a few stages to 1.05 million over the first 7,500 steps. Final accuracy matches using 1.05 million throughout, with <mark>about 14% fewer</mark> examples processed. The accounting is no trouble either, since RDP lets the sampling rate differ at every step and simply adds up.</strong></p>
+<p>DP-BERT showed that large batches work, but its batch size, steps, and model size were chosen by experience. Compute and data are always limited. How should they be allocated?</p>
+
+<h3 id="s-how-to-spend-the-budget">How to spend the budget</h3>
+
+<h4>Compress the whole effect of privacy into one number, σ/B, and the rest is an ordinary scaling law</h4>
+<p>Ordinary pretraining has scaling laws: given model size and data size, one predicts the loss and the best way to spend compute. Under differential privacy, there are suddenly many more variables. ε, δ, data size N, batch B, steps T, and model size M are all tangled together, and no cluster is large enough to train every combination.</p>
+<figure><img src="figs/p03-ratio.png" alt="Compress the whole effect of privacy into one number, σ/B, and the rest is an ordinary scaling law" width="1400" height="780"></figure>
+<p>McKenna et al. have an elegant idea. As far as training is concerned, privacy only shows up as extra noise on the averaged gradient, with standard deviation <a href="#ref-3">[3]</a></p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mover accent="true"><mrow><mi>σ</mi><mspace height="0.62em"/></mrow><mo>ˉ</mo></mover><mo>=</mo><mfrac><mi>σ</mi><mi>B</mi></mfrac><mspace width="1em"/><mo stretchy="false">(</mo><mi>C</mi><mo>=</mo><mn>1</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\bar\sigma=\frac{\sigma}{B}\quad(C=1)</annotation></semantics></math>
+<p><strong>The model cannot tell whether this noise came from a small ε or a large batch. If the result depends only on M, T, and this ratio, it suffices to train at a fixed batch of 1024 with different noise levels and record the loss. The accountant finds the ratio for a given (ε, N, B, T) in a second.</strong></p>
+<p>They train seven sizes of BERT, from 4.5 million to 778 million parameters, with 18 noise levels, and obtain a queryable table of losses. None of these models carries a privacy guarantee. They are tools for prediction. With the table in hand, let us look at the most important parameter: the batch size.</p>
+
+<h4>There is a knee near N√(ε/T), and going past it buys nothing</h4>
+<p>Using numerical accounting, we plot σ/B against the batch at ε = 4 and 10,000 steps. We saw a similar figure in the previous note. Here the data size is one, ten and a hundred million. All three lines have the same shape. At first, doubling the batch almost halves the noise. Past a certain point the line goes flat.</p>
+<figure><img src="figs/p03-knee.png" alt="There is a knee near N√(ε/T), and going past it buys nothing" width="1440" height="938"></figure>
+<p>Where is the knee? There is a simple rule of thumb. <a href="#ref-3">[3]</a></p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>B</mi><mo>≈</mo><mi>N</mi><msqrt><mfrac><mi>ε</mi><mi>T</mi></mfrac></msqrt></mrow><annotation encoding="application/x-tex">B\approx N\sqrt{\frac{\varepsilon}{T}}</annotation></semantics></math>
+<p>For the three data sizes, it gives 20 thousand, 200 thousand, and 2 million, matching where the lines flatten. The reason is not hard to see: at small batches, σ hardly has to grow because any single example is rarely drawn. Once the batch is large enough, σ must grow in proportion to B, and the ratio stops changing.</p>
+<p><strong>The height of the flat part deserves more attention. Going from ten to a hundred million examples lowers the noise floor from 0.000014 to 0.0000014, exactly tenfold. The batch can only take us to the floor. How low the floor lies is set by the data, ε and the number of steps.</strong></p>
+
+<h4>Raising any single one soon tops out. Raising data and batch together keeps paying off</h4>
+<p>Suppose we start from ten million examples, a batch of 100 thousand, ε = 4, and 10,000 steps, and we can double one part of the budget. Which one? The figure compares the options, computed for this note. The vertical axis shows how much noise remains relative to the starting point.</p>
+<figure><img src="figs/p03-double.png" alt="Raising any single one soon tops out. Raising data and batch together keeps paying off" width="1440" height="994"></figure>
+<p>Raising only the batch leaves 92% of the noise, since we are already near the knee. Relaxing ε to 8 leaves 64%, and doubling only the data leaves 62%. Each of these fades quickly if doubled again. McKenna et al. describe this as diminishing returns and note that the noise falls steadily only in combination. <a href="#ref-3">[3]</a></p>
+<p><strong>The cleanest combination doubles data and batch together. Because the sampling rate B/N and the number of steps stay unchanged, σ stays unchanged while the denominator B doubles, halving the noise exactly. This also explains why private pretraining is always tied to “more data”: without the data, the batch cannot grow.</strong></p>
+<p>Knowing what each factor does, we can address the full question: given budgets for privacy, data, and compute, how large a model should we train, and for how many steps?</p>
+
+<h4>Enumerate under the compute limit, convert each to a noise level with the accountant, and look up the smallest loss</h4>
+<p>With the groundwork done, the procedure is clear. First, the compute budget limits the product of model size M, batch B, sequence length S, and steps T. <a href="#ref-3">[3]</a></p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>compute</mtext><mo>=</mo><mn>6</mn><mtext> </mtext><mi>M</mi><mtext> </mtext><mi>B</mi><mtext> </mtext><mi>S</mi><mtext> </mtext><mi>T</mi></mrow><annotation encoding="application/x-tex">\text{compute}=6\,M\,B\,S\,T</annotation></semantics></math>
+<p>List the combinations that satisfy it. For each, the accountant gives the smallest σ that reaches (ε, δ). Divide by B to get the noise-batch ratio, look it up in the table of measured losses, and pick the smallest. Points not in the table come from interpolation.</p>
+<p><strong>This process trains no new models and can compare thousands of configurations in minutes. VaultGemma follows the same idea with a few improvements, such as fitting the best learning rate for each noise level. Once the final model was trained, the predicted loss was <mark>within 1%</mark> of the actual value.</strong></p>
+<p>The resulting configurations look quite different from those we know from non-private training.</p>
+
+<h4>The model should be much smaller, and each parameter should see many more tokens</h4>
+<p><strong>The most striking difference is model size. With 10 to the 22 floating-point operations, the best non-private model has about 10 billion parameters, while under differential privacy it has about 100 million, two orders of magnitude fewer. Applying non-private experience directly would select a model that is absurdly large.</strong> <a href="#ref-3">[3]</a></p>
+<p>The compute equation explains it. The product of M, B, and T is fixed. Lowering the noise requires a larger batch, so the model must shrink. Consequently, tokens per parameter rise sharply, from about 20 in non-private training to between a thousand and a hundred thousand.</p>
+<p>The paper also offers a vivid comparison. Given the same data and privacy budget, a BERT-large configured from non-private experience performs far worse than a well-configured small model using a fifth of the compute. Choosing the wrong configuration costs more than privacy itself.</p>
+<p>If compute keeps growing, will the result keep improving?</p>
+
+<h4>No. Once privacy and data are fixed, compute stops helping beyond some point</h4>
+<p>In non-private training, more compute is almost always better. Under differential privacy, there is a ceiling for a reason we have already seen. Given ε, the data, and the steps, σ/B has a floor that no batch can lower. Extra compute can then go only into more steps or a larger model. More steps raise the floor itself, and a larger model stops helping once the noise dominates.</p>
+<p>The paper tabulates the saturation points. With ten million examples at ε = 1, the best model has only about 17 million parameters and a cross-entropy of 3.73. Relaxing ε to 4 lowers it to 2.81. Keeping ε = 1 and raising the data to a hundred million lowers it to 2.26, and the best model grows to 130 million parameters. <a href="#ref-3">[3]</a></p>
+<p><strong>So ten times the data beats quadrupling ε. For privacy, data is the most valuable resource. Each example bears only a little of the privacy cost, while the overall signal really does grow.</strong></p>
+<p>The conclusions are neat, but they all rest on one assumption: that only σ/B matters. Is it reliable?</p>
+
+<h4>The trends are credible, but the core assumption is only approximate and should not be pushed beyond the fitted range</h4>
+<p><strong>To its credit, the paper tests its own assumption in an appendix. Holding σ/B fixed, they vary the batch actually used. With very little noise, larger batches are slightly better, as one would expect. With medium or large noise, the result flips, and smaller batches reach lower loss. They rule out the learning rate, generalisation and bugs, and still have no explanation.</strong> <a href="#ref-3">[3]</a></p>
+<p>The second issue is data. For ten million examples at ε = 4, the best configuration has a batch of 220 thousand and 11 thousand steps, which reads the data 242 times. Their experiments all stop before one full pass, so whether rereading old data causes overfitting was not measured. The authors suggest thinking of users who each supply endless fresh data.</p>
+<p>The third is extrapolation. The paper ends by saying that a private model with a billion parameters needs data from about a billion people. But the largest model used for fitting has 778 million parameters, and none of the best models in the table exceeds 330 million. That sentence lies outside the range.</p>
+<p>As it happens, a few months later someone did train a private model with a billion parameters. Let us see how it did.</p>
+
+<h3 id="s-vaultgemma">VaultGemma</h3>
+
+<h4>A batch of 518 thousand for 100 thousand steps, with short sequences to free compute for lowering the noise</h4>
+<p>In September 2025, Google released VaultGemma, a model with 1 billion parameters pretrained from scratch with differential privacy and open weights. Its data match Gemma 2, about 13 trillion tokens. Training takes 100,000 steps with an expected batch of 517,989 sequences and a noise multiplier of σ = 0.614, satisfying ε = 2. <a href="#ref-1">[1]</a></p>
+<figure><img src="figs/p04-config.png" alt="A batch of 518 thousand for 100 thousand steps, with short sequences to free compute for lowering the noise" width="1400" height="770"></figure>
+<p><strong>You can check this against everything so far. The batch is in the hundreds of thousands, because σ/B is what counts. The model has only a billion parameters, small by today&#x27;s standards, because compute is reserved for the batch. There is one new trick, cutting sequences to 1024 tokens. Recall the compute formula 6MBST. Halve the sequence length S and the batch can double, and privacy only cares about the batch.</strong></p>
+<p>These numbers give an estimate, made for this note, of about 3.2 × 10²³ floating-point operations and about 4 passes over the data. That is far fewer than DP-BERT&#x27;s 121, thanks to dozens of times more data.</p>
+<p>A batch this large in which every example is drawn independently with probability q: how is that done in practice?</p>
+
+<h4>Leave some room, pad when short and cut when over. Cutting practically never happens</h4>
+<p>The two previous notes kept returning to one problem. The accounting assumes Poisson sampling, while code usually shuffles and slices. The reason is practical: a Poisson batch has a different size at every step, and accelerators like fixed shapes.</p>
+<figure><img src="figs/p04-poisson.png" alt="Leave some room, pad when short and cut when over. Cutting practically never happens" width="1440" height="974"></figure>
+<p>VaultGemma uses truncated Poisson sampling. Each sequence is drawn independently with a fixed probability. If too few are drawn, empty examples fill the gap, and if too many, the excess is cut. A physical batch of 524,288, inferred for this note from the hardware setup in the paper, is about 1.2% above the mean, which agrees with the paper&#x27;s “less than 2% padding”. <a href="#ref-1">[1]</a></p>
+<p>Does cutting break the privacy calculation? The batch has a standard deviation of only about 720, and the cap is 8.8 standard deviations above the mean, so exceeding it has negligible probability. The paper does not discuss this term, and at this order of magnitude the conclusion stands.</p>
+<p><strong>This is arguably one of the best things about VaultGemma: the code that ran and the ε that was computed actually agree. With sampling settled, we should look closely at what this ε protects.</strong></p>
+
+<h4>A sequence of 1024 tokens, which is smaller than a document and smaller than a person</h4>
+<p>VaultGemma&#x27;s unit of privacy is one sequence of 1024 tokens. Before training, documents are joined end to end and cut into sequences of equal length. One sequence may hold several short texts, and one long text may be spread over several sequences. <a href="#ref-1">[1]</a></p>
+<figure><img src="figs/p04-unit.png" alt="A sequence of 1024 tokens, which is smaller than a document and smaller than a person" width="1400" height="780"></figure>
+<p>The guarantee says that adding or removing one of these sequences barely changes the distribution of the final model. If someone&#x27;s information appears in only one sequence, they get ε = 2. If they wrote a whole book, or their information appears all over the web, the protection weakens.</p>
+<p><strong>The paper is candid about repetition. To balance the mixture, the same document may be sampled up to 7 times, and repeated sequences count as separate units. By group privacy, a passage repeated 7 times only gets ε = 14, with δ growing to about 0.00002.</strong></p>
+<p>The issue is not unique to VaultGemma. DP-BERT protects sentence pairs of 128 tokens, which is smaller still. On web data it is hard to tell which text belongs to the same person, and none of the pretraining papers here offers a user-level guarantee. When you read “ε = 2”, mentally add the rest: per 1024 tokens.</p>
+
+<h4>Roughly, yes. With the data size estimated from the published token count, numerical accounting gives about 1.7</h4>
+<p>The first note asked that a reported ε come with σ, q and the number of steps, so that others can redo the calculation. VaultGemma gives σ, the expected batch and the steps, but not the number of sequences N, so q must be estimated. Dividing 13 trillion tokens by 1024 gives about 12.7 billion sequences.</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>q</mi><mo>≈</mo><mfrac><mn>517989</mn><mrow><mn>1.27</mn><mo>×</mo><msup><mn>10</mn><mn>10</mn></msup></mrow></mfrac><mo>≈</mo><mn>4.1</mn><mo>×</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>5</mn></mrow></msup></mrow><annotation encoding="application/x-tex">q\approx\frac{517989}{1.27\times 10^{10}}\approx 4.1\times 10^{-5}</annotation></semantics></math>
+<p><strong>The numerical method of the first note then gives ε ≈ 1.70, slightly below the reported 2.0. Working backwards, exactly 2.0 corresponds to about 9.6 billion sequences, the same order of magnitude as the estimate. Since we do not know the details of repeated sampling and packing, the two support each other.</strong></p>
+<p>The RDP result is more interesting: 3.83, more than twice the numerical method&#x27;s value. With σ at only 0.614 and 100,000 steps, this combination of low noise and many steps is where RDP does worst. Reported with RDP, VaultGemma would look much weaker, although the model would be exactly the same.</p>
+<p>The privacy side checks out. What about quality?</p>
+
+<h4>Roughly on a par with GPT-2, and 3 to 29 points below a Gemma 3 of the same size</h4>
+<p><strong>The figure shows seven common benchmarks. Against Gemma 3, also with 1 billion parameters, VaultGemma trails everywhere, by 3 to almost 29 points. The largest gap is on TriviaQA, which tests how many facts were memorised: 11.2 against 39.8. That is no surprise, since differential privacy limits precisely the memorisation of single pieces of data.</strong> <a href="#ref-1">[1]</a></p>
+<figure><img src="figs/p04-bench.png" alt="Roughly on a par with GPT-2, and 3 to 29 points below a Gemma 3 of the same size" width="1440" height="876"></figure>
+<p>Against the 1.5-billion-parameter GPT-2 from 2019, it wins some and loses some. The authors put it this way: private training today is comparable to non-private models from roughly five years ago.</p>
+<p>Interpreting this gap requires care. The paper calls Gemma 3 the non-private counterpart, but Gemma 3 has a newer architecture and recipe, while VaultGemma follows the Gemma 2 recipe. The paper offers no 1-billion-parameter model with the same recipe minus the noise, so we cannot tell how much of the gap comes from privacy and how much from the recipe.</p>
+<p>Having paid this much in quality, can we see the privacy in practice?</p>
+
+<h4>A check of one million samples found nothing, but that many samples cannot separate it from Gemma 3 on verbatim memorisation</h4>
+<p>Differential privacy gives a guarantee on paper. Whether anything was memorised can also be tested directly. The authors drew about a million training samples, gave the model the first 50 tokens of each, and checked whether it continued with the original next 50. The early Gemma repeats about 1% verbatim, Gemma 2 about 0.025%, Gemma 3 even less, and VaultGemma none. <a href="#ref-1">[1]</a></p>
+<figure><img src="figs/p04-mem.png" alt="A check of one million samples found nothing, but that many samples cannot separate it from Gemma 3 on verbatim memorisation" width="1440" height="754"></figure>
+<p>How much does “none” tell us? Statistics has a handy rule of three. If n trials give no hits, then with 95% confidence the true rate is at most 3/n. Here n is a million, so the upper bound is about 3 in a million.</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><msup><mo stretchy="false">)</mo><mi>n</mi></msup><mo>=</mo><mn>0.05</mn><mtext>  </mtext><mo>⇒</mo><mtext>  </mtext><mi>p</mi><mo>≈</mo><mfrac><mn>3</mn><mi>n</mi></mfrac></mrow><annotation encoding="application/x-tex">(1-p)^n=0.05\;\Rightarrow\;p\approx\frac{3}{n}</annotation></semantics></math>
+<p><strong>Reading off the figure, the non-private Gemma 3 has a verbatim rate of about 4 in a million, almost the same as this bound. So these million samples alone cannot establish that VaultGemma memorises less verbatim text than Gemma 3. Under the looser standard of approximate matches, Gemma 3 is at about 80 in a million, and the difference becomes visible.</strong></p>
+<p>A test like this can reveal a leak but cannot prove there is none. For that we rely on ε. How to give such attacks more resolving power is the subject of the next note. One issue remains before that. Poisson sampling was achieved here, but it is not always possible.</p>
+
+<h3 id="s-doing-without-sampling">Doing without sampling</h3>
+
+<h4>When data arrive in their own order and we cannot choose, privacy amplification from sampling is unavailable</h4>
+<p>All the good results so far rest on one premise: each step can sample at random from all the data. In a data centre, this is only an engineering nuisance. For something like a phone keyboard, it is another matter. Whether a user is online or charging is not up to the server. It uses whoever shows up. <a href="#ref-4">[4]</a></p>
+<figure><img src="figs/p05-why.png" alt="When data arrive in their own order and we cannot choose, privacy amplification from sampling is unavailable" width="1400" height="730"></figure>
+<p>Without sampling, the amplification is gone. If the attacker knows which step used a person&#x27;s data, the noise at that step alone has to carry all of the privacy.</p>
+<p><strong>How large is the difference? Suppose one pass over the data in 1,024 steps, each example used once, and a target of ε = 2 with δ of one in a million. Without sampling σ must be 2.23, with sampling only 0.61. The final parameters are the sum of all noisy gradients, so the accumulated noise is 3.7 times larger without sampling.</strong></p>
+<p>Can the accumulated noise be reduced without sampling? In 2021, Kairouz et al. gave an ingenious answer.</p>
+
+<h4>Stop noising step by step and then summing. Organise the partial sums into a tree</h4>
+<p>Look at training from another angle. Starting from the initial parameters, the model at step t equals the initial value minus the learning rate times the sum of the first t gradients. The model only ever uses running sums, and single gradients never appear on their own. So it is enough to make every running sum private.</p>
+<figure><img src="figs/p05-tree.png" alt="Stop noising step by step and then summing. Organise the partial sums into a tree" width="1400" height="820"></figure>
+<p>DP-SGD adds noise to each gradient and then sums them, so by step t the sum has collected t doses of noise. Tree aggregation organises things differently. Put the steps at the leaves of a binary tree, let every internal node store the sum of all gradients below it, and add one dose of noise to every node. <a href="#ref-4">[4]</a></p>
+<p><strong>To get the sum of the first 7 steps, there is no need to add 7 leaves. Three nodes suffice: the sum of steps 1 to 4, the sum of steps 5 and 6, and step 7. The result carries only <mark>3 doses of noise</mark>. In general, step t needs at most about log t nodes, and the number of doses is exactly the number of ones in t written in binary.</strong></p>
+<p>From t doses to log t sounds like a free lunch. Where is the price?</p>
+
+<h4>Each example touches only the path from its leaf to the root, so the cost is a factor of log n</h4>
+<p>The price is that the gradient of one example appears in several nodes, and all of them are released. Fortunately there are not many: the leaf, its parent, and so on up to the root, a single path. A tree over n steps has h = ⌈log₂(n+1)⌉ levels, so one example affects at most h nodes. <a href="#ref-4">[4]</a></p>
+<p>View all nodes of the tree as one long vector released at once. This is the Gaussian mechanism of the first note. Removing an example changes h nodes by at most C each, a Euclidean distance of at most √h · C in total. Therefore</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>μ</mi><mo>=</mo><mfrac><msqrt><mi>h</mi></msqrt><mi>σ</mi></mfrac><mo separator="true">,</mo><mspace width="2em"/><mi>h</mi><mo>=</mo><mo stretchy="false">⌈</mo><msub><mrow><mi>log</mi><mo>⁡</mo></mrow><mn>2</mn></msub><mo stretchy="false">(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mo stretchy="false">⌉</mo></mrow><annotation encoding="application/x-tex">\mu=\frac{\sqrt{h}}{\sigma},\qquad h=\lceil\log_2(n+1)\rceil</annotation></semantics></math>
+<p>For n = 1024, h is just 11. Reaching the same μ takes √11 ≈ 3.3 times more noise per node, but a running sum contains at most h doses, where step-by-step noise has over a thousand. On balance we come out ahead.</p>
+<p><strong>The sampling rate q does not appear in this proof. Data may come in any order, even one arranged by the attacker, and the guarantee still holds. This is what sets it apart from DP-SGD.</strong></p>
+
+<h4>It is still SGD, except that the noise across steps is correlated and later noise cancels earlier noise</h4>
+<p>Tree aggregation looks quite different from SGD, but it can be written in the same form. If the running sum at step t contains noise b<sub>t</sub>, then going from step t−1 to step t adds their difference. <a href="#ref-4">[4]</a></p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>θ</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>θ</mi><mi>t</mi></msub><mo>−</mo><mi>η</mi><mtext> </mtext><mo stretchy="false">(</mo><msub><mi>g</mi><mi>t</mi></msub><mo>+</mo><msub><mi>a</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="2em"/><msub><mi>a</mi><mi>t</mi></msub><mo>=</mo><msub><mi>b</mi><mi>t</mi></msub><mo>−</mo><msub><mi>b</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\theta_{t+1}=\theta_t-\eta\,(g_t+a_t),\qquad a_t=b_t-b_{t-1}</annotation></semantics></math>
+<figure><img src="figs/p05-corr.png" alt="It is still SGD, except that the noise across steps is correlated and later noise cancels earlier noise" width="1440" height="980"></figure>
+<p><strong>This is ordinary noisy SGD, with one difference: the noise across steps is correlated. Each step subtracts some old noise and adds new noise, so the total cannot build up without limit.</strong></p>
+<p>The figure shows an example computed for this note, with all three methods at ε = 2. Independent noise without sampling grows as √t and reaches 71 after 1,024 steps. Tree aggregation oscillates like a sawtooth, always below 25, and at step 1,024 a single root node suffices, so it suddenly drops to 7.4. DP-SGD with sampling climbs slowly from zero to 19. Averaged across steps, it is 14, slightly below the tree&#x27;s 17.</p>
+<p>The idea of letting noise cancel later grew into a whole family of methods. For now, a practical question: if we can do about as well without sampling, which should we choose?</p>
+
+<h4>Sampling wins at small ε and the tree at large ε. If sampling is impossible, the tree is the only choice</h4>
+<p>Same example, now varying ε and comparing the root-mean-square accumulated noise over the 1,024 steps. At ε = 1, sampling gives 16 and the tree 31, so sampling wins. At ε = 2, it is 14 against 17, already close. At ε = 8, it is 9.3 against 4.8, a clear win for the tree.</p>
+<figure><img src="figs/p05-when.png" alt="Sampling wins at small ε and the tree at large ε. If sampling is impossible, the tree is the only choice" width="1440" height="990"></figure>
+<p><strong>Why? Sampling helps because the attacker does not know whether a step used you. When ε is small and the noise is large, this uncertainty is very valuable. When ε is large and the noise is small, being sampled once nearly exposes you, and sampling hardly helps. The tree&#x27;s cost does not depend on ε. It is always that log n.</strong> <a href="#ref-4">[4]</a></p>
+<p>Kairouz et al. train a user-level LSTM on Stack Overflow and see the same trend. Near ε = 7.7, the tree gets 20.2% and DP-SGD with sampling 18.3%. Near ε = 1.7, it becomes 16.5% against 17.1%, and the tree falls behind. The comparison is even generous to DP-SGD, whose ε assumes uniform sampling, something real phones cannot provide.</p>
+<p>Why, then, does large-scale pretraining like VaultGemma not use a tree? A reasonable guess is that Poisson sampling is feasible in a data centre, and that its target of ε = 2 lies where sampling still holds its own.</p>
+
+<h4>Yes. Pad with a few empty steps before a restart to complete the tree, and the noise variance of the last step falls below a third</h4>
+<p>In practice there are many details, and here is the most interesting one. We deliver the parameters from the last step, so its noise matters most. On the tree, the number of doses depends on the binary form of the step count. A power of two is best, and falling slightly short costs several doses.</p>
+<p><strong>Take CIFAR-10, where a batch of 2,000 gives 25 steps per epoch. 25 = 16 + 8 + 1 needs three nodes, and with the improved estimator the variance is about 2.05 doses. Pad with 7 empty steps to reach 32 leaves, and the root alone suffices. The variance falls to 0.51 doses, a quarter of what it was at the same noise per node.</strong> <a href="#ref-4">[4]</a></p>
+<p>The price is that the tree gains one level and existing data passes through one more node, so keeping the same ε multiplies each node&#x27;s noise variance by 6/5. With that included, the variance is about 0.3 of before, still a good deal. Clearly, how noise is arranged has ample room to improve.</p>
+<p>We have now seen two ways to reduce noise. The natural question is whether, as we keep optimising, there is a floor nobody can get under.</p>
+
+<h3 id="s-where-the-floor-is">Where the floor is</h3>
+
+<h4>No. Below 1/√(2 ln M), the influence of one example can no longer hide among the noise of the other steps</h4>
+<p>In 2026, Ertan and van Dijk proved a floor. Consider the simplest case: the data are shuffled and split into M steps for one training pass, with each example used in exactly one step. The attacker is strong and knows everyone else&#x27;s gradients, but does not know which step used the target. Subtract what is known and divide by the size of the noise, and each step leaves one number. <a href="#ref-5">[5]</a></p>
+<p>If the target is not in the data, all M numbers are standard normal. If it is, one of them has its mean raised by 1/σ. The attacker&#x27;s job is to spot the raised one among M. The simplest way is to look at the maximum.</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>claim “in” if</mtext><mspace width="1em"/><munder><mrow><mi>max</mi><mo>⁡</mo></mrow><mi>j</mi></munder><mspace width="0.1667em"/><msub><mi>x</mi><mi>j</mi></msub><mo>&gt;</mo><mfrac><mn>1</mn><mi>σ</mi></mfrac></mrow><annotation encoding="application/x-tex">\text{claim “in” if}\quad\max_j x_j&gt;\frac1\sigma</annotation></semantics></math>
+<p>When the target is in, the raised number exceeds its own mean half the time, so at most half are missed. When it is out, the maximum of M standard normals is usually near √(2 ln M). If 1/σ is higher than that, false alarms are rare. Put together, whenever</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>σ</mi><mo>&lt;</mo><mfrac><mn>1</mn><msqrt><mrow><mn>2</mn><mspace width="0.1667em"/><mi>ln</mi><mo>⁡</mo><mspace width="0.1667em"/><mi>M</mi></mrow></msqrt></mfrac></mrow><annotation encoding="application/x-tex">\sigma&lt;\frac{1}{\sqrt{2\ln M}}</annotation></semantics></math>
+<p><strong>the attacker does clearly better than guessing. Intuitively, the influence of one example has to hide among the random fluctuations of the other steps, and the highest of these peaks is only about √(2 ln M). Anything larger sticks out. However fast M grows, its logarithm crawls, so more data and more steps alone cannot get around this line.</strong></p>
+
+<h4>Not really. The noise used in practice lies above it. But it shows that little noise plus shuffling does not buy privacy</h4>
+<p>A title with “fundamental limitations” may suggest that DP-SGD has no future. Let us put in numbers. CIFAR-10 at a batch of 128 has 390 steps per epoch, and the floor is σ = 0.29. For a hundred thousand steps it is 0.21, and more data lowers it only slowly. VaultGemma uses 0.614, well above the floor. <a href="#ref-5">[5]</a> <a href="#ref-1">[1]</a></p>
+<figure><img src="figs/p06-read.png" alt="Not really. The noise used in practice lies above it. But it shows that little noise plus shuffling does not buy privacy" width="1440" height="972"></figure>
+<p><strong>The figure shows a simulation, run for this note, of how often the attacker is right with 390 steps and a 50/50 prior. Exactly at the floor it is about 74%, which cannot be called safe. At σ = 0.614 it drops to about 53%, close to guessing. The change is this sharp because once the influence falls below the highest random peak, it is hard to find.</strong></p>
+<p>Strictly speaking, the theorem covers one shuffled pass, and Poisson sampling changes it by a constant factor, so the comparison here is rough. The right way to read it is this: below the floor, privacy is certainly poor. Above it, safety does not follow automatically, and the accounting still has to be done. What it really warns against is hoping that a little noise plus shuffling will do.</p>
+<p>The paper also reports experiments in which setting σ exactly at the floor costs a lot of accuracy. But it compares “no clipping, no noise” with “clipping and noise”, without an arm that removes only the noise, so it is unclear how much of the drop comes from the noise.</p>
+
+<h4>They do get more facts wrong, but the evidence cannot yet tell whether privacy itself is the cause</h4>
+<p>One last question about quality. Ramesh et al. have models write encyclopedia entries, split the text into single facts, and check each one. On two sets of entries, VaultGemma gets 43.2% and 39.5% right, compared with 51.9% and 50.4% for Gemma 3, 9 to 11 points lower. On one set, it is almost the same as GPT-2 XL from 2019. <a href="#ref-6">[6]</a></p>
+<p>This makes sense. Differential privacy limits the influence of single pieces of data, so obscure facts seen once or twice are not learned. The trouble is that a model that has not learned something does not stay silent. It writes a plausible answer anyway. The paper also finds that after training with noise, the next-word distribution is flatter, which makes a wrong word more likely.</p>
+<p><strong>Still, the evidence is not enough to blame privacy itself. As noted, Gemma 3 has a different recipe from VaultGemma. The paper also tests Gemma 2 2B, trained on the same data, which gets 49.4% and 50.3%, clearly higher as well, but it has twice as many parameters. In the paper&#x27;s own fine-tuning experiments, the private models use a batch of 4096 and the non-private one a batch of 8, and the epochs and LoRA scaling differ too. We cannot tell which of these causes the gap of 2 to 6 points.</strong></p>
+<p>Answering it takes a control model with exactly the same recipe and no noise. None of the papers covered here provides one at the scale of a billion parameters.</p>
+
+<h3 id="s-wrapping-up">Wrapping up</h3>
+
+<h4>It depends on where the private data are. If only the fine-tuning data matter, protect that stage. Pretrain privately when the web data matter too</h4>
+<p>Having seen the whole path, we can return to practical choices. If the only sensitive data are the tens of thousands of examples used for fine-tuning, and the pretraining data really can be treated as public, then protecting the fine-tuning stage alone is the best deal and costs a few points. That was the subject of the previous note.</p>
+<p>If the web data themselves need protection, especially when the weights will be released, there is no way around starting at pretraining. The price is clear as well: about ten billion sequences, batches of half a million, and a model roughly as good as models from five years ago. <a href="#ref-1">[1]</a></p>
+<p><strong>Doing both is possible too. If the two datasets do not overlap, each record appears in one stage only and bears the ε of that stage. If the same record is used in both, by composition, the two ε add up.</strong></p>
+<p>Whichever you choose, remember to state the unit of protection. The difference between 1024 tokens, a document and a person can matter more than whether ε is 2 or 8.</p>
+
+<h4>Data set the noise floor, the batch takes us there, and the rest is arranging the noise more cleverly</h4>
+<p><strong>This note followed four years of work on training a private language model from scratch. We began by asking whether a model can learn amid noise without pretraining to rely on. It can, thanks to scale. With a large enough batch, the noise is small enough, and even over a billion parameters the noise vector can be far shorter than the largest gradient.</strong></p>
+<p>Behind scale is data. Given a privacy budget and step count, the noise has a floor that is inversely proportional to the amount of data. Under differential privacy, more data means less noise at the same ε, or a smaller ε at the same noise. This is the central point of the note.</p>
+<p>Plenty remains open: how to pretrain with user-level protection, whether correlated noise can be combined with sampling at scale, and how much factual knowledge privacy really costs. The most basic question is how far the computed ε is from the real leak. The next note switches sides and measures it from the attacker&#x27;s position.</p>
+
+<h3 id="s-references">References</h3>
+<ol><li id="ref-1"><a href="https://arxiv.org/abs/2510.15001" rel="noopener noreferrer" target="_blank">VaultGemma: A Differentially Private Gemma Model, Sinha et al., 2025, arXiv:2510.15001</a></li><li id="ref-2"><a href="https://arxiv.org/abs/2108.01624" rel="noopener noreferrer" target="_blank">Large-Scale Differentially Private BERT, Anil et al., 2021, arXiv:2108.01624</a></li><li id="ref-3"><a href="https://arxiv.org/abs/2501.18914" rel="noopener noreferrer" target="_blank">Scaling Laws for Differentially Private Language Models, McKenna et al., 2025, arXiv:2501.18914</a></li><li id="ref-4"><a href="https://arxiv.org/abs/2103.00039" rel="noopener noreferrer" target="_blank">Practical and Private (Deep) Learning Without Sampling or Shuffling, Kairouz et al., 2021, arXiv:2103.00039</a></li><li id="ref-5"><a href="https://arxiv.org/abs/2601.10237" rel="noopener noreferrer" target="_blank">Fundamental Limitations of Favorable Privacy-Utility Guarantees for DP-SGD, Ertan and van Dijk, 2026, arXiv:2601.10237</a></li><li id="ref-6"><a href="https://arxiv.org/abs/2609.00492" rel="noopener noreferrer" target="_blank">The Privacy-Hallucination Tradeoff in Differentially Private Language Models, Ramesh et al., 2026, arXiv:2609.00492</a></li></ol>
+
+
+      </article>
+    </div>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <span>&copy; 2026 Qingyu Meng</span>
+    <span>Amsterdam, The Netherlands</span>
+  </div>
+</footer>
+
+<script src="../../js/site.js?v=40"></script>
+<script src="../../js/fx.js?v=40"></script>
+</body>
+</html>
